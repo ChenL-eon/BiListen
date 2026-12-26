@@ -48,7 +48,7 @@
 lib/
   main.dart                         # 只负责 ProviderScope + 启动 BiTingApp
   src/
-    app/                            # 根组件、主题；stage2_home_page 为阶段 2 验收页，后续替换正式首页
+    app/                            # 根组件、主题；stage2_home_page 为阶段 2–5 功能验收壳首页（阶段 6 按 Figma 替换）
     core/
       theme/tokens.dart             # Figma design tokens 唯一来源
       constants/                    # 应用常量

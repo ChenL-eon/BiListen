@@ -9,8 +9,10 @@ import '../data/bili/models/bili_models.dart';
 import '../features/login/auth_controller.dart';
 import '../features/login/qr_login_page.dart';
 import '../features/search/search_controller.dart';
+import '../player/playback_providers.dart';
+import '../widgets/mini_player_bar.dart';
 
-/// 阶段 2 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
+/// 阶段 3 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
 class Stage2HomePage extends ConsumerStatefulWidget {
   const Stage2HomePage({super.key});
 
@@ -58,7 +60,8 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 2')),
+      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 3')),
+      bottomNavigationBar: const MiniPlayerBar(),
       body: SafeArea(
         child: Column(
           children: [
@@ -138,7 +141,7 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.spaceLg),
           child: Text(
-            '输入关键词搜索 B 站稿件。\n当前版本用于验收协议、扫码登录、搜索与选集解析，播放功能在阶段 3 开放。',
+            '输入关键词搜索 B 站稿件。\n点击卡片右侧 ▶ 直接播放首集；点击卡片可选集起播（支持后台与锁屏控制）。',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: scheme.outline),
           ),
@@ -220,10 +223,26 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
           return _SearchItemCard(
             item: item,
             onTap: () => _showDetailSheet(item),
+            onQuickPlay: () => _quickPlay(item),
           );
         },
       ),
     );
+  }
+
+  void _quickPlay(VideoSearchItem item) {
+    // cid 传空由播放核心自动调用详情接口补齐第一集 cid，再实时解析音频流起播。
+    ref
+        .read(playbackServiceProvider)
+        .playTrack(
+          TrackRef(
+            bvid: item.bvid,
+            title: item.title,
+            upName: item.author,
+            coverUrl: item.coverUrl,
+            durationSec: item.durationSec,
+          ),
+        );
   }
 
   void _showDetailSheet(VideoSearchItem item) {
@@ -339,10 +358,15 @@ class _Avatar extends StatelessWidget {
 }
 
 class _SearchItemCard extends StatelessWidget {
-  const _SearchItemCard({required this.item, required this.onTap});
+  const _SearchItemCard({
+    required this.item,
+    required this.onTap,
+    this.onQuickPlay,
+  });
 
   final VideoSearchItem item;
   final VoidCallback onTap;
+  final VoidCallback? onQuickPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -404,6 +428,17 @@ class _SearchItemCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onQuickPlay != null)
+                IconButton(
+                  key: Key('quick_play_${item.bvid}'),
+                  tooltip: '立即播放首集',
+                  onPressed: onQuickPlay,
+                  icon: Icon(
+                    Icons.play_circle_fill,
+                    color: scheme.primary,
+                    size: 32,
+                  ),
+                ),
             ],
           ),
         ),
@@ -446,6 +481,22 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
           .read(contentRepositoryProvider)
           .videoDetail(widget.initialItem.bvid, forceRefresh: true);
     });
+  }
+
+  List<TrackRef> _buildTracks(VideoDetail detail) {
+    return [
+      for (final ep in detail.episodes)
+        TrackRef(
+          bvid: ep.bvid.isNotEmpty ? ep.bvid : detail.bvid,
+          cid: ep.cid,
+          title: detail.episodes.length > 1
+              ? '${detail.title} · ${ep.title}'
+              : detail.title,
+          upName: detail.ownerName,
+          coverUrl: detail.coverUrl,
+          durationSec: ep.durationSec,
+        ),
+    ];
   }
 
   @override
@@ -514,34 +565,78 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                             ),
                         ],
                       ),
+                      const SizedBox(height: AppTokens.spaceSm),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          key: const Key('play_all_button'),
+                          icon: const Icon(Icons.play_arrow),
+                          label: Text('播放全部（${detail.episodes.length} 集）'),
+                          onPressed: detail.episodes.isEmpty
+                              ? null
+                              : () {
+                                  final tracks = _buildTracks(detail);
+                                  ref
+                                      .read(playbackServiceProvider)
+                                      .playTrack(tracks.first, queue: tracks);
+                                  Navigator.of(context).pop();
+                                },
+                        ),
+                      ),
                       const Divider(height: AppTokens.spaceLg),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: ListView.builder(
-                    itemCount: detail.episodes.length,
-                    itemBuilder: (context, i) {
-                      final ep = detail.episodes[i];
-                      return ListTile(
-                        dense: true,
-                        title: Text(
-                          '${ep.index}. ${ep.title}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '时长 ${formatDurationSec(ep.durationSec)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.outline,
-                          ),
-                        ),
-                        trailing: const Icon(Icons.play_circle_outline),
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('音频播放将在阶段 3 开放，请先做选集确认'),
+                  child: Consumer(
+                    builder: (context, ref, child) {
+                      final currentTrack =
+                          ref
+                              .watch(playbackStateProvider)
+                              .asData
+                              ?.value
+                              .currentTrack ??
+                          ref
+                              .read(playbackServiceProvider)
+                              .currentState
+                              .currentTrack;
+                      final tracks = _buildTracks(detail);
+                      return ListView.builder(
+                        itemCount: detail.episodes.length,
+                        itemBuilder: (context, i) {
+                          final ep = detail.episodes[i];
+                          final t = tracks[i];
+                          final isPlayingThis =
+                              currentTrack != null &&
+                              currentTrack.bvid == t.bvid &&
+                              currentTrack.cid == t.cid;
+                          return ListTile(
+                            key: Key('episode_item_$i'),
+                            dense: true,
+                            selected: isPlayingThis,
+                            title: Text(
+                              '${ep.index}. ${ep.title}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
+                            subtitle: Text(
+                              '时长 ${formatDurationSec(ep.durationSec)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.outline,
+                              ),
+                            ),
+                            trailing: Icon(
+                              isPlayingThis
+                                  ? Icons.equalizer
+                                  : Icons.play_circle_outline,
+                              color: isPlayingThis ? scheme.primary : null,
+                            ),
+                            onTap: () {
+                              ref
+                                  .read(playbackServiceProvider)
+                                  .playTrack(t, queue: tracks);
+                              Navigator.of(context).pop();
+                            },
                           );
                         },
                       );

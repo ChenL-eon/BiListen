@@ -4,14 +4,14 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2 **已通过用户真机验收**（tag `m2-auth`），正式进入**阶段 3（最小可听闭环）**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**（用户尚未创建 GitHub 仓库，当前云端无真机/Windows 设备）。
-- Git 基线：本地分支 `main`，本阶段提交已打 tag `m2-auth`（未 push 远程，用户尚未创建 GitHub 仓库）。
+- 当前阶段：阶段 2 已通过用户真机验收（tag `m2-auth`）；**阶段 3（最小可听闭环，tag `m3-playback`）已完成代码、离线测试与 APK 构建，待用户真机验收播放与后台控制**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
+- Git 基线：本地分支 `main`，阶段 1 tag `m1-skeleton`、阶段 2 tag `m2-auth`、阶段 3 tag `m3-playback`（未 push 远程，用户尚未创建 GitHub 仓库）。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
 - [x] 阶段 1：工程骨架 + CI（tag `m1-skeleton`，本地已交付并获用户回复）
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
-- [ ] 阶段 3：最小可听闭环（tag `m3-playback`，待阶段 2 用户验收后进入）
+- [x] 阶段 3：最小可听闭环（tag `m3-playback`，代码与离线验收已完成并交付 APK；真机播放/锁屏/通知栏待用户验收）
 - [ ] 阶段 4：选集与播放队列
 - [ ] 阶段 5：媒体库与设置
 - [ ] 阶段 6：Figma UI 还原与 Windows 联调
@@ -67,6 +67,52 @@
   - `aapt2 dump badging` 实测：`name='com.biting.app'`、`versionCode='2001'`（arm64 ABI 偏移正常）、`versionName='0.1.0'`、`application-label:'BiTing'`、`targetSdkVersion:'36'`、`INTERNET` 权限在列。
   - `apksigner verify` 验签通过，证书 SHA-256 `bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`，**与阶段 1 安装包完全一致（可直接覆盖安装，无需卸载）**。
 
+## 阶段 3 已完成实现明细（最小可听闭环）
+
+### 1. 播放契约与纯 Dart 播放核心（UI 与业务层零插件依赖，遵守 AGENTS 铁律 1/8）
+- `lib/src/player/playback_service.dart`：保留原有契约兼容，新增 `LoopMode { list, single, shuffle }`（列表循环/单曲循环/随机播放，默认 `list`）与 `PlaybackState.loopMode`，接口补充幂等 `play()`/`pause()`（供通知栏/锁屏系统回调使用，绝不误翻转状态）、`setLoopMode()`、`playFromQueue(int)`。
+- `lib/src/player/audio_engine.dart`：定义纯 Dart `AudioEngine` 抽象与 `EngineEvent` 事件流（position / duration / playingChanged / buffering / completed / error），约定 `load` 不自动播放、`play` 立即返回不阻塞，将 `just_audio` 完全隔离在 Android 子目录。
+- `lib/src/player/biting_playback_service.dart`：跨平台共享的 `BitingPlaybackService` 播放核心：
+  - **起播与补 cid**：传 `TrackRef`（bvid+cid），若 `cid` 未知先经 `ContentRepository.videoDetail` 补第一集 `cid` 与元数据（利用 view 缓存与 in-flight 合并，不重复打 view），再实时调 `playUrl` + `buildStreamInfo` 获取直链与桌面 UA/Referer/Origin（含登录态 SESSDATA）请求头传给引擎；直链仅存内存，不落库不持久化。
+  - **非重入有界恢复循环**：内层同一首最多「首次 + 2 次」重解析尝试，外层失败切下一首最多遍历队列一轮且不超过 `maxAutoSkipTracks`（默认 8），**数学上严格有界，绝不死循环或高频打 playurl**；配合会话代数令牌 `_epoch` 防止切歌慢响应覆盖快请求（异步竞态防护）。
+  - **403/410 与直链过期自动续播**：播放中遇 403/410/网络类错误自动重新拉取新直链并从原出错进度（`position`）续播；暂停恢复或 seek 前若检测到直链临期（5 分钟安全余量）自动重解析续播。
+  - **切音质原位置续播**：`setQuality` 保留当前播放进度与播放/暂停状态重新解析对应档位并 load，指定无损等不可用档位失败时自动回退「自动最高」兜底。
+  - **预取下一首至多 1 首**：进入稳定播放后延迟 5s 对队列顺序下一首预取一次 `playurl`（仅针对已知 cid 项，不为预取额外打 view），命中缓存秒切；去重集合防重复预取，随机循环模式跳过预取，失败静默放弃。
+- `lib/src/player/noop_playback_service.dart`：非 Android 平台（Linux CI / 测试 / 未接入的 Windows）安全占位，绝不触发 `MissingPluginException`。
+
+### 2. Android 平台层（just_audio 0.10.6 + audio_service 0.18.19）
+- 依赖白名单合规：`pubspec.yaml` 仅新增直接依赖 `just_audio: ^0.10.6`、`audio_service: ^0.18.19`（`audio_session` 保留为 `just_audio` 传递依赖，未额外引表外直接依赖；未引 `permission_handler`，改用原生 API）。`pub get` 后 `windows/flutter/generated_plugin_registrant.cc` 与 `generated_plugins.cmake` **零改动**（这两个插件不声明 Windows 平台，Windows 阶段 4 由 `media_kit` 负责）。
+- `lib/src/player/android/just_audio_engine.dart`：`AudioEngine` 的 `just_audio` 实现，`setUrl(url, headers: headers, initialPosition: ...)` 传防盗链头（已核对插件 Java 源码 `ProgressiveMediaSource.Factory` 将 headers 写入 `DefaultHttpDataSource` 默认请求属性）；`play()` 内部非阻塞触发并捕获异步播放异常转 `EngineEvent.error`；自然播完统一只派发 `completed` 事件不闪 `paused`；`dispose()` 取消全部订阅并释放播放器。
+- `lib/src/player/android/audio_handler.dart`：`BitingAudioHandler extends BaseAudioHandler` 桥接通知栏/锁屏/蓝牙按键（play/pause/skipToNext/skipToPrevious/seek/skipToQueueItem/playMediaItem/setRepeatMode/stop/onTaskRemoved）。`updatePosition` 只在切歌、状态切换或 seek 跳变 >2s 时更新（遵循官方规范，进度推进由系统媒体会话处理），`androidCompactActionIndices: [0,1,2]` 长度合规，`speed` 固定 `1.0`；用户划掉最近任务卡片时 `onTaskRemoved` 停止播放并调用 `super.stop()` 结束后台服务，不留孤儿进程。
+- `lib/src/player/android/android_audio_service_initializer.dart` + `playback_providers.dart`：缓存静态单例 Future 确保 `AudioService.init` 全局只调一次；`playbackServiceProvider` 按 `Platform.isAndroid` 显式分支注入，媒体会话初始化经 `audioHandlerInitProvider` 在根组件预热（测试可 override 完全不碰原生插件）。
+- 原生配置：`android/app/src/main/AndroidManifest.xml` 声明 `WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS` 权限以及 `com.ryanheise.audioservice.AudioService`（`foregroundServiceType="mediaPlayback"`）和 `MediaButtonReceiver`；`MainActivity.kt` 改为继承 `AudioServiceActivity`，并在 `onCreate` 用 Android 原生 API 申请 Android 13+ 通知权限。
+
+### 3. Riverpod 与功能验收壳 UI（走 Theme/AppTokens，无歌词、无视频画面、无倍速/定时按钮）
+- `lib/src/widgets/mini_player_bar.dart`：常驻底部迷你播放条（播放中出现，idle 时高度为 0 不占位），展示封面、标题、UP 主、播放/暂停、下一首、线性进度条，点击上滑进入全屏播放页。
+- `lib/src/features/player/player_page.dart`：全屏播放骨架——封面高斯模糊背景（`AppTokens.coverBlurSigma` 叠半透明 `scheme.surface`）、大号圆角封面、标题/UP 主、拖动进度条与当前/总时长、列表循环↔单曲循环↔随机三态切换、上一首/播放暂停（loading 转圈）/下一首、6 档音质 ChoiceChip 切换、音量与错误提示重试、当前队列查看与点击跳播。
+- `lib/src/app/stage2_home_page.dart`：标题改为 **`BiTing · 阶段 3`**（一眼区分旧包）；`bottomNavigationBar` 常驻 `MiniPlayerBar`；搜索卡右侧新增 ▶ 快捷起播按钮（自动补第一集 cid 起播）；详情 bottom sheet 新增**「播放全部（N 集）」**按钮，点击任意分集**立即起播该集**并将整份选集作为播放队列（当前播放集显示均衡器图标高亮），移除了「阶段 3 开放」占位提示。
+
+### 4. 离线测试、静态分析与真实联网冒烟结果（本机实测）
+- `flutter analyze lib test tool` → **`No issues found! (ran in 23.3s)`，退出码 0**。
+- `flutter test` → **62/62 全部通过**（阶段 1–2 原有 47 项 + 阶段 3 新增 15 项，`All tests passed!`，退出码 0）。
+  - 新增 `test/player/biting_playback_service_test.dart`（12 项核心逻辑测试 + 1 项 stop/dispose 测试 + 防回归共 13 项）：用 FakeAudioEngine + 真 `ContentRepository` + Fake HTTP Adapter 离线验证防盗链请求头注入、cid 缺失自动补全、列表/单曲/随机循环模式、切音质原位置续播、直链临期重解析、**播放中 403 自动重解析续播成功**、**全队列持续 403 严格 ≤9 次请求后停在 error 且后续零增长（防死循环）**、-404 自动跳下一首、预取下一首至多 1 首且命中缓存不重复打 playurl、慢响应不覆盖快切歌竞态。
+  - 新增 `test/player/player_ui_test.dart`（2 项 Widget 测试）：验证快捷起播→底部迷你播放条出现→进入全屏播放页→切 64K 音质与循环模式→页面**不含歌词/倍速/定时文案**→返回首页迷你条仍在；详情弹窗播放全部/点击第 2 集起播并传完整队列。
+- `dart run tool/smoke_guest.dart`（2026-12-27 真实 B 站线上冒烟）→ **ALL_PASSED**：WBI 搜索/详情/playurl 三档正常，`buildStreamInfo` 防盗链头有效期正常（约 2 小时），音频直链带桌面 UA/Referer/Origin `Range: bytes=0-1023` 实测返回 **HTTP 206、实收 1024 字节**。
+- 调试过程踩坑修正（如实记录）：
+  1. 起初把播放核心测试写成 `testWidgets` 并在内部直接 `await service.playTrack(...)`，导致 FakeAsync 虚拟时钟不推进、dio 内部超时 Timer 无法调度而死等；改为普通 `test`（真实事件循环）+ 单用例 `Timeout(10s)` 后 1 秒内跑完。
+  2. 单曲循环测试发现引擎自然播完若先派发 `playing=false` 再派发 `completed` 会产生中间暂停态且同步流重入风险；修正 `JustAudioEngine` 对 `completed` 状态只发单一 `completed` 事件，Fake 改用与真实插件一致的非同步广播流，全部通过。
+
+### 5. Android arm64 release 构建与防呆校验（实测）
+- **构建命令**：`flutter build apk --release --target-platform android-arm64`（单 ABI，产物 `build/app/outputs/flutter-apk/app-release.apk`），最终版耗时 289.8s。
+- **交付安装包**：`dist/BiTing-0.1.0-m3-playback-arm64.apk`（19,378,534 字节 ≈ 19.4MB）。
+- **防呆铁律三重实测核对结果（全部通过）**：
+  1. **MD5 一致性**：`dist/BiTing-0.1.0-m3-playback-arm64.apk` 的 MD5 为 **`a2a092f04c7bbe698455812afc73264c`**，与本轮最新构建产物 `app-release.apk` 的 MD5 **完全一致**；与阶段 2 安装包（`dc16a3a8...`）和首版未加 ProGuard 构建（`76a3ec19...`）均不相同，杜绝发旧包。
+  2. **包内特征校验**：解包实测 `lib/arm64-v8a/libapp.so`（6,489,048 字节）包含本阶段新增特征字符串 `com.biting.app.audio.playback`（通知渠道 ID）、`audio_service`、`just_audio`；`classes*.dex` 包含 `com/ryanheise/audioservice/AudioService`、`com/ryanheise/audioservice/MediaButtonReceiver`、`com/ryanheise/audioservice/AudioServiceActivity` 和 `provideFlutterEngine`，并包含 `androidx/media3` 类（ExoPlayer 内核已打入）。
+  3. **合并后 Manifest 与签名校验**：`aapt2 dump badging` 显示 `name='com.biting.app'`、`versionCode='1'`、`versionName='0.1.0'`、`application-label:'BiTing'`，权限含 `INTERNET`、`WAKE_LOCK`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`；`aapt2 dump xmltree` 确认合并后存在 `com.ryanheise.audioservice.AudioService`（`foregroundServiceType` 0x2 即 mediaPlayback，含 `MediaBrowserService` intent-filter）与 `MediaButtonReceiver`（含 `MEDIA_BUTTON`）。`apksigner verify` 签名证书 SHA-256 为 **`bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**，**与阶段 1/2 安装包完全一致，可直接覆盖安装且保留已登录 Cookie，无需卸载**。
+- **构建过程中抓出并修复的两个隐蔽大坑（诚实记录）**：
+  1. **4GB 无 swap 机器内存 thrashing**：首次未限 worker 编译时，Gradle daemon（1.3G）+ `frontend_server`（1.27G）+ Kotlin worker（0.56G）并发把物理内存吃到仅剩 24MB 可用（Swap=0），三个进程 RSS 60 秒零变化、CPU 近 0 陷入 page fault 抖动。解法：清理本次构建树进程，在 `android/gradle.properties` 将 `org.gradle.jvmargs` 下调为 `-Xmx1024m -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m` 并新增 `org.gradle.workers.max=1` 单 worker 串行编译，之后可用内存稳定在 1.5~2.6GB、CPU 40~76% 正常推进，顺利完成。
+  2. **R8 垂直类合并删除 `AudioServiceActivity`（极关键隐患）**：首版构建后核对 `mapping.txt` 发现 `com.ryanheise.audioservice.AudioServiceActivity` 被 R8 标记为 `R8$$REMOVED$$CLASS$$120`，`MainActivity` 下 `provideFlutterEngine` 方法一并消失（被 R8 垂直合并内联）——这会导致 Activity 不再走 `AudioServicePlugin.getFlutterEngine(context)` 共享引擎方法。已新增 `android/app/proguard-rules.pro`（`-keep class com.ryanheise.audioservice.** { *; }` 及子类成员 keep），并在 `android/app/build.gradle.kts` release 块显式配置 `proguardFiles` 重新构建。最终包实测 `mapping.txt` 保留 `AudioServiceActivity -> AudioServiceActivity` 原名与 `provideFlutterEngine` 方法映射，彻底排除共享引擎异常风险。
+
 ## 已确认的关键决策
 | 决策 | 结论 | 日期 |
 |---|---|---|
@@ -90,12 +136,14 @@
 3. **Windows 桌面编译【待 Windows 环境验收】**：`flutter_secure_storage_windows` 已自动注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`，但当前 Linux 云机无 Visual Studio C++ 工具链，未执行 `flutter build windows`。
 4. **GitHub Actions CI【待远程仓库验收】**：用户尚未创建 GitHub 仓库，`.github/workflows/build.yml` 保留但未在云端 runner 真实跑过。`main` 与 `m2-auth` 均为本地 git 提交/tag。
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
+6. **阶段 3 真机播放、后台锁屏与通知栏控制【待外部真机验收】**：云端无 Android 真机/模拟器，本阶段已验证协议取流与头可用（206）、播放器 API 传头源码链路、离线业务与 UI 测试及 APK 合并清单/类包完整性；真实出声播放、桌面 UA 在 ExoPlayer 运行时拉流效果、锁屏封面标题显示、通知栏播放暂停/切曲/拖动进度、后台播放不断流与划卡停止，需用户安装 `BiTing-0.1.0-m3-playback-arm64.apk` 后真机验收。
+7. **Windows 端阶段 3 行为说明**：`playbackServiceProvider` 在非 Android 平台返回 `NoopPlaybackService`（界面不崩，提示阶段 4 开放），Windows 实际播放按路线在阶段 4 接入 `media_kit`。
 
-## 下一阶段任务包预览（阶段 3：最小可听闭环，tag `m3-playback`）
-- 目标：详情页选集/「播放全部」→ 调 `playUrl` 拿 DASH 音频 → `just_audio` + `audio_service` 播放（带桌面 UA/Referer/Origin 请求头与防盗链、过期自动重取直链）→ 全屏/迷你播放条控制播放暂停、进度拖动、音质切换。
-- 计划新增依赖（届时再引入）：`just_audio`、`audio_service`（Android 前台服务与媒体通知；Android 13+ 通知权限申请、`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 权限声明）、`audio_session`（音频焦点处理）。
-- 需用户配合：真机安装测试播放流畅度、后台锁屏播放与通知栏控制。
+## 下一阶段任务包预览（阶段 4：选集队列完善与 Windows 播放，tag `m4-queue-windows` 暂定）
+- 目标：完整队列管理（队列页面增删/拖拽排序/清空/追加播放）、选集收藏衔接准备；接入 `media_kit` / `media_kit_libs_windows_audio` 实现 Windows 音频播放（与 Android 共用 `PlaybackService` 契约），Windows 编译需在 Windows 机器验收。
+- 需用户配合：阶段 3 真机验收反馈（尤其后台锁屏与通知栏控制）；Windows 实机验证环境。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
+- 2026-12-27：完成阶段 3 最小可听闭环（`just_audio` + `audio_service` 封装隔离于 Android 目录，纯 Dart `BitingPlaybackService` 处理队列/循环/切音质续播/403 重解析防死循环/预取下一首），接入常驻迷你播放条与全屏播放骨架（无歌词、无视频画面、无倍速/定时），首页详情支持播放全部与选集即播；离线测试 62/62 通过，`flutter analyze lib test tool` 0 issue，联网冒烟全 PASS；构建 arm64 APK 并打 tag `m3-playback`，真机播放项待用户验收。

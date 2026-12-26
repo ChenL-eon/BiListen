@@ -1,4 +1,4 @@
-/// 播放层统一抽象（纯 Dart 契约，禁止在此 import just_audio / media_kit）。
+/// 播放层统一抽象（纯 Dart 契约，禁止在此 import just_audio / media_kit / audio_service）。
 ///
 /// 设计约束（见 AGENTS.md）：
 /// - UI 与业务层只依赖 [PlaybackService] 接口，不感知底层播放器；
@@ -20,6 +20,17 @@ enum AudioQuality {
   hiRes('Hi-Res');
 
   const AudioQuality(this.label);
+
+  final String label;
+}
+
+/// 循环模式（PRD 3.1：顺序列表循环 / 单曲循环 / 随机播放）。
+enum LoopMode {
+  list('列表循环'),
+  single('单曲循环'),
+  shuffle('随机播放');
+
+  const LoopMode(this.label);
 
   final String label;
 }
@@ -92,6 +103,7 @@ class PlaybackState {
     this.queue = const <TrackRef>[],
     this.queueIndex = -1,
     this.quality = AudioQuality.auto,
+    this.loopMode = LoopMode.list,
     this.volume = 1.0,
     this.errorMessage,
   });
@@ -106,6 +118,7 @@ class PlaybackState {
   final List<TrackRef> queue;
   final int queueIndex;
   final AudioQuality quality;
+  final LoopMode loopMode;
   final double volume;
   final String? errorMessage;
 
@@ -117,6 +130,7 @@ class PlaybackState {
     List<TrackRef>? queue,
     int? queueIndex,
     AudioQuality? quality,
+    LoopMode? loopMode,
     double? volume,
     String? errorMessage,
     bool clearError = false,
@@ -129,6 +143,7 @@ class PlaybackState {
       queue: queue ?? this.queue,
       queueIndex: queueIndex ?? this.queueIndex,
       quality: quality ?? this.quality,
+      loopMode: loopMode ?? this.loopMode,
       volume: volume ?? this.volume,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -148,11 +163,23 @@ abstract interface class PlaybackService {
   });
 
   Future<void> playPause();
+
+  /// 幂等播放（已在播放时不做任何事，供通知栏/耳机按键调用）。
+  Future<void> play();
+
+  /// 幂等暂停（未在播放时不做任何事）。
+  Future<void> pause();
+
   Future<void> next();
   Future<void> previous();
   Future<void> seekTo(Duration position);
   Future<void> setVolume(double volume);
   Future<void> setQuality(AudioQuality quality);
+  Future<void> setLoopMode(LoopMode mode);
+
+  /// 跳转播放当前队列指定下标。
+  Future<void> playFromQueue(int index);
+
   Future<void> stop();
   Future<void> dispose();
 }
