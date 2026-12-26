@@ -4,15 +4,16 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2、阶段 3 均已通过用户真机验收（tag `m2-auth`、`m3-playback`）；**阶段 4 经用户拍板拆为两步：4a 完整队列管理（tag `m4a-queue`）代码与测试已完成、出 Android 包待真机验收；4b Windows `media_kit` 播放（暂定 tag `m4b-windows-playback`）待 4a 验收后进行**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
-- Git 基线：本地分支 `main`，阶段 1 tag `m1-skeleton`、阶段 2 tag `m2-auth`、阶段 3 tag `m3-playback`（未 push 远程，用户尚未创建 GitHub 仓库）。
+- 当前阶段：阶段 2、3 与阶段 4a（完整队列管理，tag `m4a-queue`）均已通过用户真机验收；**当前进入阶段 4b：Windows `media_kit` 播放（暂定 tag `m4b-windows-playback`）**，通过用户提供的 GitHub 仓库（`https://github.com/ChenL-eon/BiListen.git`）经 GitHub Actions `windows-latest` 云端编译 Windows 包并实机验收；**GitHub 远程 CI、Windows 桌面实机运行属于「待外部验收」**。
+- Git 基线：本地分支 `main`；已有本地 tag `m1-skeleton`、`m2-auth`、`m3-playback`、`m4a-queue`。GitHub 远程仓库已于 2026-12-27 由用户创建：`https://github.com/ChenL-eon/BiListen.git`（推送验证后更新同步状态）。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
 - [x] 阶段 1：工程骨架 + CI（tag `m1-skeleton`，本地已交付并获用户回复）
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
 - [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」：标题标识、起播与选集、迷你条与全屏控制、音质与循环、退后台与锁屏续播、通知栏控制与划卡停止均通过）
-- [ ] 阶段 4（拆分推进）：4a 完整队列管理（代码/测试完成，`m4a-queue` 待真机验收）→ 4b Windows `media_kit` 播放（经 GitHub 私有仓库 Actions 云端编译 Windows 包验收）
+- [x] 阶段 4a：完整队列管理（tag `m4a-queue`，2026-12-27 用户反馈「验收全部正常」：追加不打断、下一首插播、队列页跳播/拖拽/删除补位/清空待播均通过）
+- [ ] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 包云端编译（进行中）
 - [ ] 阶段 5：媒体库与设置
 - [ ] 阶段 6：Figma UI 还原与 Windows 联调
 
@@ -179,7 +180,7 @@
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
 6. **阶段 3 真机播放、后台锁屏与通知栏控制【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m3-playback-arm64.apk`（MD5 `a2a092f0...`）实测后明确反馈「验收完毕，全部正常」，覆盖起播与详情选集、迷你条与全屏控制（进度/上下曲/队列跳播）、音质切换原位置续播与三态循环、退后台与锁屏持续播放、通知栏/锁屏媒体卡片控制与划卡停止、无歌词/倍速/定时/视频画面红线检查。
 7. **Windows 端当前行为说明**：`playbackServiceProvider` 在非 Android 平台仍返回 `NoopPlaybackService`（界面不崩），Windows 实际播放按用户拍板的阶段 4b 接入 `media_kit`，出包走 GitHub Actions Windows runner。
-8. **阶段 4a 队列管理真机体验【待用户真机验收】**：用户需安装 `BiTing-0.1.0-m4a-queue-arm64.apk`（首页标题 `BiTing · 阶段 4a`）实测：追加到队列不打断当前曲目、下一首插播后切下一首生效、队列页拖拽/删除（删当前首自动补位、删唯一首停止）/清空待播保留当前首，以及通知栏媒体卡片在队列调整后切歌正常。
+8. **阶段 4a 队列管理真机体验【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m4a-queue-arm64.apk` 实测后明确反馈「验收全部正常」。
 
 ## 下一阶段任务包预览
 - **当前交付验收**：阶段 4a 完整队列管理（tag `m4a-queue`），首页标题 `BiTing · 阶段 4a`。
@@ -194,3 +195,4 @@
 - 2026-12-27：完成阶段 3 最小可听闭环（`just_audio` + `audio_service` 封装隔离于 Android 目录，纯 Dart `BitingPlaybackService` 处理队列/循环/切音质续播/403 重解析防死循环/预取下一首），接入常驻迷你播放条与全屏播放骨架（无歌词、无视频画面、无倍速/定时），首页详情支持播放全部与选集即播；离线测试 62/62 通过，`flutter analyze lib test tool` 0 issue，联网冒烟全 PASS；构建 arm64 APK 并打 tag `m3-playback`，真机播放项待用户验收。
 - 2026-12-27：用户真机安装 `m3-playback` 包验收 6 项全部正常，阶段 3 正式闭环；下一步进入阶段 4（选集队列管理 + Windows `media_kit` 播放），待确认 Windows 出包/实机验证路径后动工。
 - 2026-12-27：用户拍板阶段 4 拆分为 4a（完整队列管理）与 4b（Windows media_kit 播放），Windows 出包采用 GitHub 私有仓库 + Actions 云端编译。完成 4a 代码（5 个队列接口 + QueuePage + 3 处入口）与 14 项新测试（总计 76/76 通过、analyze 0 issue、联网冒烟 ALL_PASSED），构建 `m4a-queue` APK 交付真机验收。
+- 2026-12-27：用户确认阶段 4a 队列管理真机验收全部正常；用户提供已创建的 GitHub 仓库 `https://github.com/ChenL-eon/BiListen.git`，正式进入阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译 Windows 包）。
