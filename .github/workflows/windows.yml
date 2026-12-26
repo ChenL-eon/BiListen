@@ -49,8 +49,11 @@ jobs:
           Get-ChildItem $rel | ForEach-Object { Write-Host $_.Name }
           Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force
           $zipName = "BiTing-0.1.0-m4b-windows-x64.zip"
-          if (Test-Path $zipName) { Remove-Item $zipName -Force }
-          Compress-Archive -Path "$rel/*" -DestinationPath $zipName -Force
+          $zipFull = Join-Path (Get-Location).Path $zipName
+          $relFull = (Resolve-Path $rel).Path
+          if (Test-Path $zipFull) { Remove-Item $zipFull -Force }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($relFull, $zipFull, [System.IO.Compression.CompressionLevel]::Optimal, $false)
           $hash = (Get-FileHash $zipName -Algorithm MD5).Hash.ToLower()
           Write-Host "ZIP_MD5=$hash"
           Write-Host "ZIP_BYTES=$((Get-Item $zipName).Length)"
