@@ -175,7 +175,7 @@
 ## 已知风险与待外部验收项（诚实清单）
 1. **安卓真机扫码登录体验【已于 2026-12-27 验收通过】**：用户安装 `BiTing-0.1.0-m2-auth-fix1-arm64.apk` 实测 5 项全部通过（游客搜索与详情选集展示、扫码登录成功显示昵称头像、杀进程重启保持登录态、退出登录回游客且搜索可用、进扫码页立即取消顺畅关闭不卡死）。
 2. **登录态 FLAC / Hi-Res 参数【待登录后实测】**：离线游客冒烟只返回 `30216/30232/30280` 三档；FLAC/Hi-Res 是否需要调整 `fnval` 位组合（如 `4048`），仍需**用户登录态下的请求**实测后写入 `API.md`。当前代码在拿不到对应字段时会自动降级最高可用带宽，不会崩溃；协议层绝不伪造或绕过会员付费校验。
-3. **Windows 桌面编译与播放【云端编译 + Windows 实机验收见下文阶段 4b 记录】**：`flutter_secure_storage_windows` 与 `media_kit_libs_windows_audio` 均已注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`（两个生成文件已纳入 git 提交，保证 CI 拉代码即可链接插件）；Linux 云机无法交叉编译 Windows `.exe`，已通过 GitHub Actions `windows-latest` 云端编译绿色 zip。
+3. **Windows 桌面编译【已于 2026-12-27 通过 GitHub Actions 云端编译验证】；Windows 实机运行与播放【待用户 Windows 实机验收】**：`flutter_secure_storage_windows` 与 `media_kit_libs_windows_audio` 均已注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake` 并纳入 git；GitHub Actions `windows-latest` 已成功编译出完整绿色包（含 `biting.exe`、`libmpv-2.dll` 等，MD5 `351916fd...`），本机无 Windows 运行环境，实际起播、音质、循环、403 重解析表现待用户 Windows 实机验收。
 4. **GitHub Actions CI【已建仓库并推送触发】**：用户已创建 GitHub 仓库 `https://github.com/ChenL-eon/BiListen`（公开仓库，默认分支 `main`）；复用云主机现有 `git-credential-gh` 凭据（GitHub 账号 `ChenL-eon`，scopes 含 `repo` 与 `workflow`）可直接 HTTPS push 分支/tag 和调用 Actions API，无需用户提供新 token。
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
 6. **阶段 3 真机播放、后台锁屏与通知栏控制【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m3-playback-arm64.apk`（MD5 `a2a092f0...`）实测后明确反馈「验收完毕，全部正常」，覆盖起播与详情选集、迷你条与全屏控制（进度/上下曲/队列跳播）、音质切换原位置续播与三态循环、退后台与锁屏持续播放、通知栏/锁屏媒体卡片控制与划卡停止、无歌词/倍速/定时/视频画面红线检查。
@@ -216,7 +216,17 @@
 ### 4. GitHub Actions 工作流配置
 - `.github/workflows/build.yml`（CI）：拆为 `quality`（`flutter analyze lib test tool` + `flutter test`）与 `android`（`needs: quality`，单 ABI `flutter build apk --release --target-platform android-arm64` 上传 `biting-android-ci-release-apk`）；均锁定 JDK `17` 与 Flutter `3.50.4`；云端临时放宽 Gradle `-Xmx3072m` / `workers.max=2`（只改 runner 上工作区文件，不污染仓库低内存配置）。
 - `.github/workflows/windows.yml`（Build Windows）：`windows-latest` + Flutter `3.50.4`，执行 `flutter build windows --release`；PowerShell 脚本强校验 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so` 五个关键文件均存在，写入「使用说明.txt」，用 `Compress-Archive` 打包 `BiTing-0.1.0-m4b-windows-x64.zip` 并输出 MD5 清单文件，上传 artifact `BiTing-0.1.0-m4b-windows-x64`（保留 14 天）。
-- **云端实测运行结果与 Windows zip 哈希（远程 CI 跑完后回填见下节）**。
+- **云端实测运行结果与交付包防呆校验（2026-12-27 实测）**：
+  - **远程 CI（`.github/workflows/build.yml`）**：run `51997639685`（commit `320c50c`，后续提交仅改 `windows.yml`）→ **conclusion = `success`**：`quality` job（`flutter analyze lib test tool` 0 issue + `flutter test` 88/88 全过）`success`；`android` job（`flutter build apk --release --target-platform android-arm64` R8 release 云端编译）`success`，artifact `biting-android-ci-release-apk` 已上传（云端 debug 签名，仅作编译验证，正式装机仍用本地交付签名包）。
+  - **Windows 构建工作流（`.github/workflows/windows.yml`）**：成功 run **`51999405799`**，commit **`abd12b5`**，构建分支 `main`，`conclusion = success`，运行页 `https://github.com/ChenL-eon/BiListen/actions/runs/51999405799`；里程碑 tag **`m4b-windows-playback`** 精确指向出包代码提交 **`abd12b5`**（与上一提交 `f47b566` 业务代码零差异，仅 CI 打包压缩 API 调整）。Flutter 在 runner 上精确使用 `3.50.4`。
+  - **交付 Windows 绿色包**：`dist/BiTing-0.1.0-m4b-windows-x64.zip`（由 GitHub Actions 原始产出的内层 zip **原样下载未做任何本地重打包**），**字节数 `19,638,068`**，**MD5 `351916fd67b13a8096251a702f326065`**（与 CI 生成的 `windows-zip-md5.txt` 清单记录**完全一致**）。对应的 Actions Artifact 外层 zip 大小为 `19,620,990` 字节（Artifact ID `17931228763`，内含 `BiTing-0.1.0-m4b-windows-x64.zip` 与 `windows-zip-md5.txt`）。
+  - **防呆与内容三重核验结果（本地全过）**：
+    1. **MD5 一致性**：本地文件 MD5 == CI 清单 MD5（`351916fd67b13a8096251a702f326065`），且区别于 m3/m4a Android 包；
+    2. **Windows 目录树完整性（模拟 Windows 分隔符语义完整解压实测）**：根目录完整还原出 `biting.exe`（91,648 B，`MZ` PE 头有效）、`flutter_windows.dll`（21,333,504 B）、**`libmpv-2.dll`（15,525,902 B，纯音频 mpv 原生库）**、`media_kit_libs_windows_audio_plugin.dll`（12,288 B）、`flutter_secure_storage_windows_plugin.dll`（161,280 B）、`dartjni.dll`、`README.txt`（中文运行与验收说明）以及完整的 **`data/` 目录**（含 `app.so`、`icudtl.dat`、`flutter_assets/`）。必须整目录一起使用，单独拷出 `biting.exe` 会因缺 dll 无法运行。
+    3. **包内 AOT 代码版本核验**：`data/app.so`（7,144,408 B，SHA-256 `a588768fc7c88d5850d3502554504feec49ea6718f3c16e677d7fae46720d0c9`）按 UTF-16LE 检索新标题 **`'阶段 4b'` 为 True**，旧标题 `'阶段 4a'` 与 `'阶段 3'` **均为 False**；UTF-8 检索 `MediaKitAudioEngine` 与 `media_kit` **均为 True**，确认包内为 4b 真实新代码非缓存旧包。
+  - **Windows 出包云端踩坑记录（两次失败后第三次成功，均已根治并写入 README 第 11 条）**：
+    1. 首次 run `51997534853`：PowerShell `@"..."@` 正文顶格截断 YAML `run: |` 块 → YAML 解析错误，job 未创建即失败（run 名显示为 `.github/workflows/windows.yml` 路径）。解法：说明文字移至 `tool/windows_package_note.txt`，CI 用 `Copy-Item` 拷贝。
+    2. 第二次 run `51997639790`：`flutter build windows --release` **已成功编出 `biting.exe`**（81.1s），但打包 `run` 脚本内写了中文字符串，Windows PowerShell 5.1 按 ANSI 读无 BOM `.ps1` 把汉字后续引号/括号吞掉报 `Missing closing '}'`。解法：PowerShell `run` 正文改为 **100% 纯 ASCII** 并本地断言 `.isascii()`，中文说明存为 `README.txt` 由 `Copy-Item` 拷入（第三次 run `51998714337` 即编译+打包全绿，随后顺手把压缩 API 规范为 `ZipFile.CreateFromDirectory` 得最终交付 run `51999405799`）。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
@@ -225,4 +235,12 @@
 - 2026-12-27：用户真机安装 `m3-playback` 包验收 6 项全部正常，阶段 3 正式闭环；下一步进入阶段 4（选集队列管理 + Windows `media_kit` 播放），待确认 Windows 出包/实机验证路径后动工。
 - 2026-12-27：用户拍板阶段 4 拆分为 4a（完整队列管理）与 4b（Windows media_kit 播放），Windows 出包采用 GitHub 私有仓库 + Actions 云端编译。完成 4a 代码（5 个队列接口 + QueuePage + 3 处入口）与 14 项新测试（总计 76/76 通过、analyze 0 issue、联网冒烟 ALL_PASSED），构建 `m4a-queue` APK 交付真机验收。
 - 2026-12-27：用户确认阶段 4a 队列管理真机验收全部正常；用户提供已创建的 GitHub 仓库 `https://github.com/ChenL-eon/BiListen.git`，正式进入阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译 Windows 包）。
-- 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED），新增 Windows Actions 工作流并锁定 Flutter `3.50.4`；准备推送到 `ChenL-eon/BiListen` 触发云端 Windows 绿色包构建并交付 Windows 实机验收。
+- 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED）；推送到公开仓库 `https://github.com/ChenL-eon/BiListen`（复用云主机现有 credential helper，scopes 含 `repo`/`workflow`，无需用户提供新 token），远程 CI 与 Build Windows 均跑通全绿；产出并三重核验 Windows 绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`（MD5 `351916fd67b13a8096251a702f326065`），tag `m4b-windows-playback` 精确指向构建提交 `abd12b5`，交付用户 Windows 实机验收。
+
+## 下一阶段任务包预览（4b 验收通过后进入阶段 5）
+- **当前交付待验收**：阶段 4b Windows `media_kit` 播放（tag `m4b-windows-playback`，首页标题 `BiTing · 阶段 4b`）。用户在 Windows 实机解压 `BiTing-0.1.0-m4b-windows-x64.zip` 双击 `biting.exe` 按验收清单测试，反馈结果后记录验收状态。
+- **阶段 5：本地库与设置（drift 收藏/历史 + 设置持久化，tag 暂定 `m5-library-settings`）**：
+  - 按 pub.dev 最新 stable 引入 `drift`（含 `drift_flutter` 或 `sqlite3_flutter_libs` 按官方当前推荐方案核实）与 `shared_preferences`（先查稳定版本再写 pubspec，遵守依赖白名单先登记后使用）；
+  - 落地已拍板的「**游客默认可用本地收藏/历史，v0.1 本地存储，不调 B 站写收藏接口同步**」（收藏本地视频稿件/选集条目、本地收听历史记录去重与清空）；设置项持久化（默认音质、默认循环模式、默认音量等）；
+  - UI 继续保持干净骨架壳（正式视觉留待阶段 6），阶段 5 前须先向用户确认是否需同时出一份同步 5 功能的新 Android APK 供真机验收。
+- **阶段 6 前必办**：向用户索取 Figma 设计稿链接或截图（UI 唯一权威），未拿到前绝不按个人审美编造视觉风格。
