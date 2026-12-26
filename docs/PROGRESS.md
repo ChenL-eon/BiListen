@@ -4,7 +4,7 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2（B 站协议层 + 扫码登录 + 视频搜索功能壳）**已完成本地全部验证并打 tag `m2-auth`**；**GitHub 远程 CI、安卓真机扫码、Windows 桌面编译属于「待外部验收」**（用户尚未创建 GitHub 仓库，当前云端无真机/Windows 设备）。
+- 当前阶段：阶段 2 **已通过用户真机验收**（tag `m2-auth`），正式进入**阶段 3（最小可听闭环）**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**（用户尚未创建 GitHub 仓库，当前云端无真机/Windows 设备）。
 - Git 基线：本地分支 `main`，本阶段提交已打 tag `m2-auth`（未 push 远程，用户尚未创建 GitHub 仓库）。
 
 ## 各阶段进度
@@ -85,7 +85,7 @@
 | 二期范围 | SMTC、离线下载、云收藏夹同步、倍速、定时关闭、歌词、UP 主搜索均放 v0.1 之后 | 2026-12-26 / 27 |
 
 ## 已知风险与待外部验收项（诚实清单）
-1. **安卓真机扫码登录体验【待用户验收】**：本机无 Android 设备，扫码全流程在离线单测中覆盖了成功收 Cookie、已扫码确认、过期、退出取消，但真机 B 站 App 扫码确认需用户安装本阶段 release APK 亲自验收。
+1. **安卓真机扫码登录体验【已于 2026-12-27 验收通过】**：用户安装 `BiTing-0.1.0-m2-auth-fix1-arm64.apk` 实测 5 项全部通过（游客搜索与详情选集展示、扫码登录成功显示昵称头像、杀进程重启保持登录态、退出登录回游客且搜索可用、进扫码页立即取消顺畅关闭不卡死）。
 2. **登录态 FLAC / Hi-Res 参数【待登录后实测】**：离线游客冒烟只返回 `30216/30232/30280` 三档；FLAC/Hi-Res 是否需要调整 `fnval` 位组合（如 `4048`），仍需**用户登录态下的请求**实测后写入 `API.md`。当前代码在拿不到对应字段时会自动降级最高可用带宽，不会崩溃；协议层绝不伪造或绕过会员付费校验。
 3. **Windows 桌面编译【待 Windows 环境验收】**：`flutter_secure_storage_windows` 已自动注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`，但当前 Linux 云机无 Visual Studio C++ 工具链，未执行 `flutter build windows`。
 4. **GitHub Actions CI【待远程仓库验收】**：用户尚未创建 GitHub 仓库，`.github/workflows/build.yml` 保留但未在云端 runner 真实跑过。`main` 与 `m2-auth` 均为本地 git 提交/tag。
