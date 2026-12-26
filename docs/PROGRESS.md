@@ -4,14 +4,14 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2 已通过用户真机验收（tag `m2-auth`）；**阶段 3（最小可听闭环，tag `m3-playback`）已完成代码、离线测试与 APK 构建，待用户真机验收播放与后台控制**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
+- 当前阶段：阶段 2、阶段 3 均已通过用户真机验收（tag `m2-auth`、`m3-playback`）；**下一步进入阶段 4（选集队列完善与 Windows `media_kit` 播放，暂定 tag `m4-queue-windows`）**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
 - Git 基线：本地分支 `main`，阶段 1 tag `m1-skeleton`、阶段 2 tag `m2-auth`、阶段 3 tag `m3-playback`（未 push 远程，用户尚未创建 GitHub 仓库）。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
 - [x] 阶段 1：工程骨架 + CI（tag `m1-skeleton`，本地已交付并获用户回复）
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
-- [x] 阶段 3：最小可听闭环（tag `m3-playback`，代码与离线验收已完成并交付 APK；真机播放/锁屏/通知栏待用户验收）
+- [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」：标题标识、起播与选集、迷你条与全屏控制、音质与循环、退后台与锁屏续播、通知栏控制与划卡停止均通过）
 - [ ] 阶段 4：选集与播放队列
 - [ ] 阶段 5：媒体库与设置
 - [ ] 阶段 6：Figma UI 还原与 Windows 联调
@@ -136,14 +136,15 @@
 3. **Windows 桌面编译【待 Windows 环境验收】**：`flutter_secure_storage_windows` 已自动注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`，但当前 Linux 云机无 Visual Studio C++ 工具链，未执行 `flutter build windows`。
 4. **GitHub Actions CI【待远程仓库验收】**：用户尚未创建 GitHub 仓库，`.github/workflows/build.yml` 保留但未在云端 runner 真实跑过。`main` 与 `m2-auth` 均为本地 git 提交/tag。
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
-6. **阶段 3 真机播放、后台锁屏与通知栏控制【待外部真机验收】**：云端无 Android 真机/模拟器，本阶段已验证协议取流与头可用（206）、播放器 API 传头源码链路、离线业务与 UI 测试及 APK 合并清单/类包完整性；真实出声播放、桌面 UA 在 ExoPlayer 运行时拉流效果、锁屏封面标题显示、通知栏播放暂停/切曲/拖动进度、后台播放不断流与划卡停止，需用户安装 `BiTing-0.1.0-m3-playback-arm64.apk` 后真机验收。
+6. **阶段 3 真机播放、后台锁屏与通知栏控制【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m3-playback-arm64.apk`（MD5 `a2a092f0...`）实测后明确反馈「验收完毕，全部正常」，覆盖起播与详情选集、迷你条与全屏控制（进度/上下曲/队列跳播）、音质切换原位置续播与三态循环、退后台与锁屏持续播放、通知栏/锁屏媒体卡片控制与划卡停止、无歌词/倍速/定时/视频画面红线检查。
 7. **Windows 端阶段 3 行为说明**：`playbackServiceProvider` 在非 Android 平台返回 `NoopPlaybackService`（界面不崩，提示阶段 4 开放），Windows 实际播放按路线在阶段 4 接入 `media_kit`。
 
 ## 下一阶段任务包预览（阶段 4：选集队列完善与 Windows 播放，tag `m4-queue-windows` 暂定）
 - 目标：完整队列管理（队列页面增删/拖拽排序/清空/追加播放）、选集收藏衔接准备；接入 `media_kit` / `media_kit_libs_windows_audio` 实现 Windows 音频播放（与 Android 共用 `PlaybackService` 契约），Windows 编译需在 Windows 机器验收。
-- 需用户配合：阶段 3 真机验收反馈（尤其后台锁屏与通知栏控制）；Windows 实机验证环境。
+- 需用户配合：Windows 实机验证环境（阶段 3 真机验收已于 2026-12-27 全部通过；Linux 云机无法交叉编译 Windows `.exe`，需确认走 GitHub Actions Windows runner 还是用户本地 Windows 编译，或暂缓实机验收）。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
 - 2026-12-27：完成阶段 3 最小可听闭环（`just_audio` + `audio_service` 封装隔离于 Android 目录，纯 Dart `BitingPlaybackService` 处理队列/循环/切音质续播/403 重解析防死循环/预取下一首），接入常驻迷你播放条与全屏播放骨架（无歌词、无视频画面、无倍速/定时），首页详情支持播放全部与选集即播；离线测试 62/62 通过，`flutter analyze lib test tool` 0 issue，联网冒烟全 PASS；构建 arm64 APK 并打 tag `m3-playback`，真机播放项待用户验收。
+- 2026-12-27：用户真机安装 `m3-playback` 包验收 6 项全部正常，阶段 3 正式闭环；下一步进入阶段 4（选集队列管理 + Windows `media_kit` 播放），待确认 Windows 出包/实机验证路径后动工。
