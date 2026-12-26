@@ -51,3 +51,4 @@ app.*.map.json
 .toolchains/
 .refs/
 .tmp-tool-results/
+/dist/

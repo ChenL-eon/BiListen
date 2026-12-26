@@ -1,0 +1,558 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/constants/app_info.dart';
+import '../core/theme/tokens.dart';
+import '../core/utils/format_utils.dart';
+import '../data/bili/bili_providers.dart';
+import '../data/bili/models/bili_models.dart';
+import '../features/login/auth_controller.dart';
+import '../features/login/qr_login_page.dart';
+import '../features/search/search_controller.dart';
+
+/// 阶段 2 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
+class Stage2HomePage extends ConsumerStatefulWidget {
+  const Stage2HomePage({super.key});
+
+  @override
+  ConsumerState<Stage2HomePage> createState() => _Stage2HomePageState();
+}
+
+class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
+  final TextEditingController _keywordController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 200) {
+      ref.read(searchProvider.notifier).loadMore();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _keywordController.dispose();
+    super.dispose();
+  }
+
+  void _submitSearch([String? value]) {
+    final kw = (value ?? _keywordController.text).trim();
+    FocusScope.of(context).unfocus();
+    if (kw.isEmpty) return;
+    ref.read(searchProvider.notifier).search(kw);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authStateProvider);
+    final search = ref.watch(searchProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 2')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.spaceMd,
+                vertical: AppTokens.spaceXs,
+              ),
+              child: _AccountCard(auth: auth),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.spaceMd,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _keywordController,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _submitSearch,
+                      decoration: const InputDecoration(
+                        hintText: '搜索 B 站视频稿件（音乐、翻唱、纯音乐…）',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.spaceSm),
+                  FilledButton(
+                    onPressed: search.isLoading ? null : () => _submitSearch(),
+                    child: const Text('搜索'),
+                  ),
+                ],
+              ),
+            ),
+            if (search.errorMessage != null && search.items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.spaceMd,
+                  vertical: AppTokens.spaceXs,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        search.errorMessage!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          ref.read(searchProvider.notifier).loadMore(),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: AppTokens.spaceSm),
+            Expanded(child: _buildResultArea(search, theme, scheme)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultArea(
+    SearchState search,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    if (!search.hasSearched) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.spaceLg),
+          child: Text(
+            '输入关键词搜索 B 站稿件。\n当前版本用于验收协议、扫码登录、搜索与选集解析，播放功能在阶段 3 开放。',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.outline),
+          ),
+        ),
+      );
+    }
+
+    if (search.isLoading && search.items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (search.errorMessage != null && search.items.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.spaceLg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.cloud_off_outlined, size: 40, color: scheme.outline),
+              const SizedBox(height: AppTokens.spaceSm),
+              Text(
+                search.errorMessage!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppTokens.spaceMd),
+              FilledButton.tonal(
+                onPressed: () => _submitSearch(search.keyword),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (search.items.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: () => ref.read(searchProvider.notifier).refresh(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            Center(child: Text('没有找到相关视频稿件')),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(searchProvider.notifier).refresh(),
+      child: ListView.builder(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: search.items.length + 1,
+        itemBuilder: (context, index) {
+          if (index == search.items.length) {
+            return Padding(
+              padding: const EdgeInsets.all(AppTokens.spaceMd),
+              child: Center(
+                child: search.isLoadingMore
+                    ? const CircularProgressIndicator()
+                    : search.hasMore
+                    ? TextButton(
+                        onPressed: () =>
+                            ref.read(searchProvider.notifier).loadMore(),
+                        child: const Text('加载更多'),
+                      )
+                    : Text(
+                        '已展示当前结果（共 ${search.items.length} 条）',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.outline,
+                        ),
+                      ),
+              ),
+            );
+          }
+          final item = search.items[index];
+          return _SearchItemCard(
+            item: item,
+            onTap: () => _showDetailSheet(item),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showDetailSheet(VideoSearchItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => _DetailSheet(initialItem: item),
+    );
+  }
+}
+
+class _AccountCard extends ConsumerWidget {
+  const _AccountCard({required this.auth});
+
+  final AuthState auth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final profile = auth.profile;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Column(
+        children: [
+          if (auth.isInitializing)
+            const ListTile(
+              leading: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              title: Text('正在初始化登录状态…'),
+            )
+          else if (profile != null)
+            ListTile(
+              leading: _Avatar(url: profile.faceUrl, name: profile.uname),
+              title: Text(profile.uname),
+              subtitle: Text('已登录 · UID ${profile.mid}'),
+              trailing: TextButton(
+                onPressed: () => ref.read(authStateProvider.notifier).logout(),
+                child: const Text('退出登录'),
+              ),
+            )
+          else
+            ListTile(
+              leading: const Icon(Icons.person_outline, size: 32),
+              title: const Text('当前：游客模式'),
+              subtitle: const Text('可搜索与查看选集；扫码登录可解锁更高音质'),
+              trailing: FilledButton.tonal(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<bool>(
+                      builder: (context) => const QrLoginPage(),
+                    ),
+                  );
+                },
+                child: const Text('扫码登录'),
+              ),
+            ),
+          if (auth.notice != null && auth.notice!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTokens.spaceMd,
+                0,
+                AppTokens.spaceMd,
+                AppTokens.spaceSm,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  auth.notice!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.outline,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.url, required this.name});
+
+  final String url;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fallback = CircleAvatar(
+      backgroundColor: scheme.primaryContainer,
+      child: Text(
+        name.isNotEmpty ? String.fromCharCode(name.runes.first) : 'B',
+        style: TextStyle(color: scheme.onPrimaryContainer),
+      ),
+    );
+    if (url.isEmpty) return fallback;
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => fallback,
+      ),
+    );
+  }
+}
+
+class _SearchItemCard extends StatelessWidget {
+  const _SearchItemCard({required this.item, required this.onTap});
+
+  final VideoSearchItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppTokens.spaceMd,
+        vertical: AppTokens.spaceXs,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.spaceSm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                child: item.coverUrl.isNotEmpty
+                    ? Image.network(
+                        item.coverUrl,
+                        width: 96,
+                        height: 60,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _coverPlaceholder(scheme),
+                      )
+                    : _coverPlaceholder(scheme),
+              ),
+              const SizedBox(width: AppTokens.spaceSm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: AppTokens.spaceXs),
+                    Text(
+                      item.author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppTokens.spaceXs),
+                    Text(
+                      '时长 ${formatDurationSec(item.durationSec)} · 播放 ${formatPlayCount(item.playCount)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.outline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _coverPlaceholder(ColorScheme scheme) => Container(
+    width: 96,
+    height: 60,
+    color: scheme.surfaceContainerHighest,
+    alignment: Alignment.center,
+    child: Icon(Icons.music_note_outlined, color: scheme.outline),
+  );
+}
+
+class _DetailSheet extends ConsumerStatefulWidget {
+  const _DetailSheet({required this.initialItem});
+
+  final VideoSearchItem initialItem;
+
+  @override
+  ConsumerState<_DetailSheet> createState() => _DetailSheetState();
+}
+
+class _DetailSheetState extends ConsumerState<_DetailSheet> {
+  late Future<VideoDetail> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = ref
+        .read(contentRepositoryProvider)
+        .videoDetail(widget.initialItem.bvid);
+  }
+
+  void _reload() {
+    setState(() {
+      _future = ref
+          .read(contentRepositoryProvider)
+          .videoDetail(widget.initialItem.bvid, forceRefresh: true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final height = MediaQuery.of(context).size.height * 0.75;
+
+    return SizedBox(
+      height: height,
+      child: FutureBuilder<VideoDetail>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError || !snapshot.hasData) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('稿件详情加载失败：${snapshot.error ?? "未知错误"}'),
+                  const SizedBox(height: AppTokens.spaceSm),
+                  FilledButton.tonal(
+                    onPressed: _reload,
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final detail = snapshot.data!;
+          return SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.spaceMd,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(detail.title, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: AppTokens.spaceXs),
+                      Text(
+                        'UP主：${detail.ownerName} · 总时长 ${formatDurationSec(detail.durationSec)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: AppTokens.spaceXs),
+                      Wrap(
+                        spacing: AppTokens.spaceSm,
+                        children: [
+                          Chip(
+                            label: Text(detail.isSeason ? '合集' : '分 P'),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          if (detail.isPay)
+                            Chip(
+                              label: const Text('付费/充电专属'),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: scheme.errorContainer,
+                            ),
+                        ],
+                      ),
+                      const Divider(height: AppTokens.spaceLg),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: detail.episodes.length,
+                    itemBuilder: (context, i) {
+                      final ep = detail.episodes[i];
+                      return ListTile(
+                        dense: true,
+                        title: Text(
+                          '${ep.index}. ${ep.title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '时长 ${formatDurationSec(ep.durationSec)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.outline,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.play_circle_outline),
+                        onTap: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('音频播放将在阶段 3 开放，请先做选集确认'),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

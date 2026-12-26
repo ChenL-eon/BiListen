@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/app_info.dart';
 import '../core/theme/tokens.dart';
-import 'skeleton_home_page.dart';
+import 'stage2_home_page.dart';
 
 /// 应用根组件。
 class BiTingApp extends StatelessWidget {
@@ -14,7 +14,7 @@ class BiTingApp extends StatelessWidget {
       title: AppInfo.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTokens.lightTheme(),
-      home: const SkeletonHomePage(),
+      home: const Stage2HomePage(),
     );
   }
 }

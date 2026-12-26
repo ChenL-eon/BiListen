@@ -42,7 +42,17 @@
 
 ## 当前进度
 
-阶段 1（工程骨架）已完成本地构建与测试验证，详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+阶段 1（工程骨架，`m1-skeleton`）已完成；阶段 2（B 站协议层 + 扫码登录 + 视频搜索功能壳，`m2-auth`）已完成协议实现、离线测试与真实联网冒烟，详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+
+## 协议联网冒烟（可选，会真实请求 B 站）
+
+协议层纯 Dart、不依赖播放/Flutter 插件，改协议后可直接在项目根目录跑纯 Dart 冒烟脚本（内置 2s 间隔低频请求，只打印 Cookie 名称不打印值）：
+
+```bash
+dart run tool/smoke_guest.dart
+```
+
+覆盖：buvid 暖机 → WBI 搜索（含 `~`/`&` 特殊字符）→ 详情与选集 → DASH playurl → 桌面 UA/Referer 拉音频首 1KB（验 206）→ 扫码二维码生成。请勿高频连续运行。
 
 ## 本地环境排错备忘（首次实测踩坑记录）
 
@@ -55,3 +65,5 @@
 5. **用 Python `zipfile` 解压 build-tools / platform-tools 后权限丢失**：`adb`、`aapt2` 等会报 `Permission denied`，执行 `chmod u+x` 补可执行权限即可（AGP 构建内部使用自己缓存的 aapt2，不受影响）。
 6. **小内存机器（如 4GB 无 swap）**：`android/gradle.properties` 已将 `org.gradle.jvmargs` 限为 `-Xmx1536m -XX:MaxMetaspaceSize=768m`，不要调回 `-Xmx8G` 以防 OOM。
 7. **APK 体积说明**：debug 包约 153MB（含多架构调试库与未裁剪资源）属正常；日常装机测试请用 `flutter build apk --release --split-per-abi` 产出的 `app-arm64-v8a-release.apk`（十几 MB）。
+8. **本地 SDK 装在项目内 `.toolchains/` 时 `flutter analyze` 卡十几分钟不动**：`flutter analyze` 不带路径参数时会把「项目根目录」作为 `includedPaths` 传给分析服务器，`analysis_options.yaml` 的 `exclude` 只能过滤结果不能阻止扫描队列遍历 `.toolchains/` 里的 Flutter SDK / JDK / Gradle 缓存（数十万文件在网络云盘上极慢）。**本地应执行 `flutter analyze lib test tool`（实测 25.6s 完成、0 issue）**；CI（GitHub 干净 runner，项目内无 `.toolchains`）直接执行 `flutter analyze` 即可，`.github/workflows/build.yml` 无需修改。
+9. **含原生钩子包后多 ABI release 并发卡锁（`.dart_tool/hooks_runner` `.lock`）**：引入带原生资产钩子的传递依赖（如 `flutter_secure_storage`）后，默认 `--split-per-abi` 一次并发跑 3 个 ABI（arm/arm64/x64）的 assemble，钩子运行器在同一进程内重复打开同一 `.lock` 文件句柄，在 FUSE 网络云盘上自死锁（CPU 近 0、`ls -l /proc/<pid>/fd` 可见多个 `.lock`）。解法：用 `./gradlew --stop` 优雅停掉卡死的 Gradle daemon 后，指定单 ABI 构建 `flutter build apk --release --target-platform android-arm64` 即可一次通过。

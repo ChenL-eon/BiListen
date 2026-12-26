@@ -23,10 +23,10 @@
 | 状态管理 | **flutter_riverpod**（只允许这一种，禁止 Provider / Bloc / GetX 混用） | 已有 |
 | 网络 | **dio**，统一封装在协议层 `BiliClient`（Cookie 拦截器自写） | 已有 |
 | 哈希/加密 | **crypto**（WBI MD5） | 已有 |
-| 凭证/Cookie 加密落盘 | flutter_secure_storage | 阶段 2（任务包授权后引入） |
+| 凭证/Cookie 加密落盘 | flutter_secure_storage | 阶段 2（已授权引入） |
 | 本地数据库 | drift（+ sqlite3_flutter_libs 等配套由 pub.dev 解析） | 阶段 5（任务包授权后引入） |
 | 轻量设置 | shared_preferences | 阶段 5 |
-| 二维码展示 | qr_flutter | 阶段 6（登录 UI） |
+| 二维码展示 | qr_flutter | 阶段 2（已授权提前引入，纯 Dart 画二维码） |
 | Android 播放 | just_audio + audio_service（底层 Media3） | 阶段 3 |
 | Windows 播放 | media_kit + media_kit_libs_windows_audio | 阶段 4 |
 | Windows 窗口/托盘/热键 | window_manager / tray_manager / hotkey_manager | 阶段 7 |
@@ -48,7 +48,7 @@
 lib/
   main.dart                         # 只负责 ProviderScope + 启动 BiTingApp
   src/
-    app/                            # 根组件、主题、路由/壳；skeleton_home_page 在正式首页完成后移除
+    app/                            # 根组件、主题；stage2_home_page 为阶段 2 验收页，后续替换正式首页
     core/
       theme/tokens.dart             # Figma design tokens 唯一来源
       constants/                    # 应用常量
@@ -93,6 +93,7 @@ docs/                               # PRD.md / PROGRESS.md / API.md
   - **WBI**：只对 `api.bilibili.com` 含 `/wbi/` 的路径签名；`nav` 返回 `code=-101` 也要取 `wbi_img`；key 缓存 12h，`-403/-352` 强制刷新后最多重试 1 次。
   - **扫码登录**：状态看 `data.code`（0 成功 / 86101 未扫 / 86090 已扫待确认 / 86038 过期），间隔 2s 串行轮询，成功 Cookie 直接来自 `poll` 的 `Set-Cookie`（不要再请求 `data.url`）。
   - **风控包**：搜索 `code=0` 也要检查 `data.v_voucher`，命中则延迟 600ms 并临时去掉 `buvid3` 重试一次，区分空结果与风控。
+  - **搜索范围**：v0.1 只调 `search_type=video`（用户已拍板暂不开发 UP 主搜索功能）。
   - **播放条目**：`TrackRef` 基于 `bvid` + `cid`（无 au 号），`cid` 未知时通过详情补一次并缓存；只接受无视频画面的纯音频播放。
   - **直链与续播**：直链只内存缓存；过期或 403/410 自动重解析并从原 position 续播；预取下一首最多 1 首且失败静默放弃，不高频打 `playurl`。
   - **音质**：以 `playurl` 返回的 `dash.audio` 为准，先按已验证档位 `id` 匹配，再按 `bandwidth` 降级；`FLAC/Hi-Res` 的 id 未实测验证前匹配不到就降级，禁止写死猜测值。

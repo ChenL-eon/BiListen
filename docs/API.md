@@ -218,7 +218,7 @@ String wbiEncode(String value) =>
 | 参数 | 类型 | 值 |
 |---|---|---|
 | `keyword` | string | 搜索词（原样传入，签名时会自动清洗特殊字符；提交 HTTP 时参数同样走 `wbiEncode` 编码后的 query） |
-| `search_type` | string | `video`（搜视频）或 `bili_user`（搜 UP 主，见 2.2） |
+| `search_type` | string | BiTing 固定传 `video`（v0.1 只搜视频稿件，不做 UP 主搜索） |
 | `page` | int/string | 页码，从 `1` 开始 |
 
 - **不传 `page_size`**：BiliPod 实测不传，B 站默认每页 20 条；分页是否还有下一页：`data.numPages > page || result.length >= 20`。
@@ -245,12 +245,12 @@ String wbiEncode(String value) =>
 
 - **Fixture**：`test/fixtures/search.json`。
 
-### 2.2 UP 主搜索（同一接口，作为搜索页第二 Tab）
+### 2.2 UP 主搜索（v0.1 不实现，仅作协议调研留档）
 
 - **URL / 签名**：同 2.1，`search_type` 必须传字符串 **`bili_user`**。
 - **实测铁律**：BiliPod 实测 `bilibili_user` / `user` / `all` 都会被降级为 `code=-1200`（被降级过滤的请求），**只能传 `bili_user`**。
 - **响应 `data`**：`result`（list），元素字段（`UserSearchItem`）：`mid`（int）、`uname`（string）、`upic`（string，头像，补 https）、`usign`（string，签名）、`fans`（int）、`videos`（int）；风控同样看 `v_voucher`。
-- 选中 UP 主后进入详情场景：见 4.3 按 UP 主投稿列表拉取其稿件（v0.1 可选，若不做 UP 主主页则第二 Tab 可后置到 v0.2——**见第 8 节待产品确认项**）。
+- **2026-12-27 用户拍板**：v0.1 暂不开发搜索 UP 主功能，代码与 UI 均不实现 UP 主 Tab 和 `bili_user` 调用；本节仅留作未来重启该需求时的参数参考。
 
 ---
 
@@ -403,4 +403,4 @@ String wbiEncode(String value) =>
 ## 8. 待验证 / 待产品确认项（不得臆造）
 
 1. **FLAC / Hi-Res 音质参数与 id 映射【待登录态实测】**：需一个已登录账号的 Cookie，在阶段 2 联调时确认：`playurl` 基线参数下 `dash.audio` 是否会返回 FLAC/Hi-Res 项及其 `id`，是否必须传 `qn` 或附加 `fnval` 位（如 `4048` 等候选值——**仅是候选假设，必须实测验证后才能写入正式映射**）。验证前 `AudioQuality.flac / hiRes` 若匹配不到 `dash.audio` 中对应项，一律降级到当前可用最高 `bandwidth`。
-2. **搜索第二 Tab 范围【待用户确认】**：音频搜索接口已停运，搜索只能提供「视频稿件 / UP 主」两类；PRD 当前写为 `视频 / UP主`（UP 主主页投稿列表接口 `x/space/wbi/arc/search` 在 BiliPod 有实现但本文未展开，若 v0.1 保留 UP 主 Tab，点进 UP 主是否做投稿列表页需在阶段 6 前确认）。
+2. **搜索范围【已于 2026-12-27 拍板】**：音频区 au 接口已停运，UP 主搜索 v0.1 暂不开发；BiTing v0.1 搜索入口唯一且固定为 `search_type=video`（2.1 节）。
