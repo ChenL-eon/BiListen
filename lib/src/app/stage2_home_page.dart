@@ -12,7 +12,7 @@ import '../features/search/search_controller.dart';
 import '../player/playback_providers.dart';
 import '../widgets/mini_player_bar.dart';
 
-/// 阶段 3 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
+/// 阶段 4a 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
 class Stage2HomePage extends ConsumerStatefulWidget {
   const Stage2HomePage({super.key});
 
@@ -60,7 +60,7 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 3')),
+      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 4a')),
       bottomNavigationBar: const MiniPlayerBar(),
       body: SafeArea(
         child: Column(
@@ -483,6 +483,39 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
     });
   }
 
+  Future<void> _appendAllToQueue(VideoDetail detail) async {
+    final service = ref.read(playbackServiceProvider);
+    final st = service.currentState;
+    final wasActive = st.status != PlaybackStatus.idle && st.queue.isNotEmpty;
+    final messenger = ScaffoldMessenger.of(context);
+    final tracks = _buildTracks(detail);
+    await service.appendToQueue(tracks);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (wasActive) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('已追加 ${tracks.length} 集到播放队列末尾')),
+      );
+    }
+  }
+
+  Future<void> _playNextEpisode(TrackRef track, String epTitle) async {
+    final service = ref.read(playbackServiceProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    await service.playNextInQueue(track);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          '已设为下一首播放：$epTitle',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
   List<TrackRef> _buildTracks(VideoDetail detail) {
     return [
       for (final ep in detail.episodes)
@@ -566,22 +599,47 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                         ],
                       ),
                       const SizedBox(height: AppTokens.spaceSm),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          key: const Key('play_all_button'),
-                          icon: const Icon(Icons.play_arrow),
-                          label: Text('播放全部（${detail.episodes.length} 集）'),
-                          onPressed: detail.episodes.isEmpty
-                              ? null
-                              : () {
-                                  final tracks = _buildTracks(detail);
-                                  ref
-                                      .read(playbackServiceProvider)
-                                      .playTrack(tracks.first, queue: tracks);
-                                  Navigator.of(context).pop();
-                                },
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: FilledButton.icon(
+                              key: const Key('play_all_button'),
+                              icon: const Icon(Icons.play_arrow),
+                              label: Text(
+                                '播放全部（${detail.episodes.length} 集）',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: detail.episodes.isEmpty
+                                  ? null
+                                  : () {
+                                      final tracks = _buildTracks(detail);
+                                      ref
+                                          .read(playbackServiceProvider)
+                                          .playTrack(
+                                            tracks.first,
+                                            queue: tracks,
+                                          );
+                                      Navigator.of(context).pop();
+                                    },
+                            ),
+                          ),
+                          const SizedBox(width: AppTokens.spaceSm),
+                          Expanded(
+                            flex: 2,
+                            child: OutlinedButton.icon(
+                              key: const Key('append_all_button'),
+                              icon: const Icon(Icons.playlist_add, size: 20),
+                              label: const Text(
+                                '追加到队列',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: detail.episodes.isEmpty
+                                  ? null
+                                  : () => _appendAllToQueue(detail),
+                            ),
+                          ),
+                        ],
                       ),
                       const Divider(height: AppTokens.spaceLg),
                     ],
@@ -625,11 +683,33 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                                 color: scheme.outline,
                               ),
                             ),
-                            trailing: Icon(
-                              isPlayingThis
-                                  ? Icons.equalizer
-                                  : Icons.play_circle_outline,
-                              color: isPlayingThis ? scheme.primary : null,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: Key('episode_play_next_$i'),
+                                  tooltip: '下一首播放',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 40,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () =>
+                                      _playNextEpisode(t, ep.title),
+                                  icon: Icon(
+                                    Icons.playlist_play,
+                                    size: 22,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                                Icon(
+                                  isPlayingThis
+                                      ? Icons.equalizer
+                                      : Icons.play_circle_outline,
+                                  color: isPlayingThis ? scheme.primary : null,
+                                ),
+                              ],
                             ),
                             onTap: () {
                               ref

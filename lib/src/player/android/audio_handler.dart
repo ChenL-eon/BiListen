@@ -18,6 +18,7 @@ class BitingAudioHandler extends svc.BaseAudioHandler {
   StreamSubscription<PlaybackState>? _sub;
 
   String _lastQueueSignature = '';
+  int _lastQueueIndex = -1;
   String _lastTrackKey = '';
   Duration _lastPublishedPosition = Duration.zero;
   PlaybackStatus? _lastStatus;
@@ -42,7 +43,9 @@ class BitingAudioHandler extends svc.BaseAudioHandler {
   void _publish(PlaybackState s) {
     final track = s.currentTrack;
     final queueSig = s.queue.map((e) => e.key).join('|');
-    if (queueSig != _lastQueueSignature) {
+    final queueChanged = queueSig != _lastQueueSignature;
+    final queueIndexChanged = s.queueIndex != _lastQueueIndex;
+    if (queueChanged) {
       _lastQueueSignature = queueSig;
       queue.add(
         s.queue
@@ -70,10 +73,13 @@ class BitingAudioHandler extends svc.BaseAudioHandler {
 
     if (statusChanged ||
         positionJump ||
+        queueChanged ||
+        queueIndexChanged ||
         _lastPublishedPosition == Duration.zero ||
         s.position == Duration.zero) {
       _lastPublishedPosition = s.position;
       _lastStatus = s.status;
+      _lastQueueIndex = s.queueIndex;
 
       final playing =
           s.status == PlaybackStatus.playing ||

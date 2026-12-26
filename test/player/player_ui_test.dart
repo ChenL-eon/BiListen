@@ -7,6 +7,7 @@ import 'package:biting/src/data/bili/bili_client.dart';
 import 'package:biting/src/data/bili/bili_providers.dart';
 import 'package:biting/src/data/bili/cookie/cookie_store.dart';
 import 'package:biting/src/features/player/player_page.dart';
+import 'package:biting/src/features/player/queue_page.dart';
 import 'package:biting/src/player/playback_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +127,124 @@ class FakePlaybackService implements PlaybackService {
   }
 
   @override
+  Future<void> appendToQueue(List<TrackRef> tracks) async {
+    if (tracks.isEmpty) return;
+    if (_state.status != PlaybackStatus.idle &&
+        _state.currentTrack != null &&
+        _state.queue.isNotEmpty) {
+      _emit(
+        _state.copyWith(
+          queue: List<TrackRef>.unmodifiable(<TrackRef>[
+            ..._state.queue,
+            ...tracks,
+          ]),
+        ),
+      );
+    } else {
+      await playTrack(tracks.first, queue: tracks);
+    }
+  }
+
+  @override
+  Future<void> playNextInQueue(TrackRef track) async {
+    if (_state.status == PlaybackStatus.idle ||
+        _state.currentTrack == null ||
+        _state.queue.isEmpty) {
+      await playTrack(track, queue: <TrackRef>[track]);
+      return;
+    }
+    final curIdx = _state.queueIndex;
+    if (curIdx < 0 || curIdx >= _state.queue.length) return;
+    if (_state.queue[curIdx].key == track.key) return;
+    if (curIdx + 1 < _state.queue.length &&
+        _state.queue[curIdx + 1].key == track.key) {
+      return;
+    }
+    final q = List<TrackRef>.of(_state.queue)..insert(curIdx + 1, track);
+    _emit(_state.copyWith(queue: List<TrackRef>.unmodifiable(q)));
+  }
+
+  @override
+  Future<void> removeQueueItem(int index) async {
+    if (index < 0 || index >= _state.queue.length) return;
+    final q = List<TrackRef>.of(_state.queue)..removeAt(index);
+    if (index == _state.queueIndex && _state.currentTrack != null) {
+      if (q.isEmpty) {
+        await stop();
+      } else {
+        final target = index < q.length ? index : q.length - 1;
+        await playTrack(q[target], queue: q);
+        // 修正 playTrack 可能重排到首位的逻辑，强制指定下标状态。
+        _emit(
+          _state.copyWith(
+            queue: List<TrackRef>.unmodifiable(q),
+            queueIndex: target,
+            currentTrack: q[target],
+          ),
+        );
+      }
+      return;
+    }
+    var curIdx = _state.queueIndex;
+    if (index < curIdx) curIdx -= 1;
+    _emit(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(q),
+        queueIndex: q.isEmpty ? -1 : curIdx.clamp(0, q.length - 1),
+      ),
+    );
+  }
+
+  final List<String> moveCalls = <String>[];
+
+  @override
+  Future<void> moveQueueItem(int oldIndex, int newIndex) async {
+    moveCalls.add('$oldIndex->$newIndex');
+    if (oldIndex < 0 ||
+        oldIndex >= _state.queue.length ||
+        newIndex < 0 ||
+        newIndex >= _state.queue.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final q = List<TrackRef>.of(_state.queue);
+    final curObj = (_state.queueIndex >= 0 && _state.queueIndex < q.length)
+        ? q[_state.queueIndex]
+        : null;
+    final item = q.removeAt(oldIndex);
+    q.insert(newIndex, item);
+    var curIdx = _state.queueIndex;
+    if (curObj != null) {
+      final found = q.indexWhere((e) => identical(e, curObj));
+      if (found >= 0) curIdx = found;
+    }
+    _emit(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(q),
+        queueIndex: curIdx,
+      ),
+    );
+  }
+
+  @override
+  Future<void> clearQueue({bool keepCurrent = true}) async {
+    if (keepCurrent &&
+        _state.currentTrack != null &&
+        _state.queue.isNotEmpty &&
+        _state.status != PlaybackStatus.idle) {
+      final cur = _state.queue[_state.queueIndex];
+      _emit(
+        _state.copyWith(
+          queue: List<TrackRef>.unmodifiable(<TrackRef>[cur]),
+          queueIndex: 0,
+        ),
+      );
+    } else {
+      await stop();
+    }
+  }
+
+  @override
   Future<void> stop() async {
     _emit(PlaybackState.initial());
   }
@@ -199,8 +318,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    // 标题显示阶段 3（区别于旧包）
-    expect(find.text('BiTing · 阶段 3'), findsOneWidget);
+    // 标题显示阶段 4a（区别于阶段 3 旧包）
+    expect(find.text('BiTing · 阶段 4a'), findsOneWidget);
     expect(firstBvid, isNotEmpty);
     return fakePlayer;
   }
@@ -264,7 +383,7 @@ void main() {
 
     // 点开第一条卡片进详情 bottom sheet
     final cardText = find.text('1. 001. 安和桥 - 宋冬野');
-    await tester.tap(find.text('测试歌曲 纯享版'));
+    await tester.tap(find.text('测试歌曲 纯享版').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -281,5 +400,128 @@ void main() {
     expect(fake.lastPlayTrack?.cid, 27451787637);
     expect(fake.lastPlayQueue?.length, 3);
     expect(find.byKey(const Key('mini_player_bar')), findsOneWidget);
+  });
+
+  testWidgets('详情追加到队列 + 迷你条直达队列页：跳播、删除、拖拽排序、清空待播全链路', (tester) async {
+    final fake = await pumpHome(tester);
+    final firstBvid =
+        ((loadJson('test/fixtures/search.json')['data']['result'] as List)
+                .first['bvid'])
+            as String;
+
+    // 1. 快捷起播 1 首，底部出现迷你播放条及队列按钮
+    await tester.tap(find.byKey(Key('quick_play_$firstBvid')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('mini_queue_button')), findsOneWidget);
+
+    // 2. 点开详情弹窗点击「追加到队列」把 3 集追加到末尾（不打断当前播放）
+    await tester.tap(find.text('测试歌曲 纯享版').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final appendBtn = find.byKey(const Key('append_all_button'));
+    await tester.ensureVisible(appendBtn);
+    await tester.tap(appendBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(fake.currentState.queue.length, 4);
+    expect(find.textContaining('已追加 3 集'), findsOneWidget);
+
+    // 3. 点底部迷你条的队列按钮直达队列管理页
+    await tester.tap(find.byKey(const Key('mini_queue_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(QueuePage), findsOneWidget);
+    expect(find.text('播放队列（4）'), findsOneWidget);
+
+    // 红线检查：队列页无歌词/倍速/定时
+    expect(find.textContaining('歌词'), findsNothing);
+    expect(find.textContaining('倍速'), findsNothing);
+    expect(find.textContaining('定时'), findsNothing);
+
+    // 4. 点击第 2 项（index 1，即详情第 1 集）跳播
+    await tester.tap(find.byKey(const Key('queue_item_1')));
+    await tester.pump();
+    expect(fake.currentState.queueIndex, 1);
+    expect(fake.currentState.currentTrack?.cid, 27451787552);
+
+    // 5. 删除第 0 项（非当前项）：队列变 3 首，当前首 cid 不变、下标前移到 0
+    await tester.tap(find.byKey(const Key('queue_remove_0')));
+    await tester.pump();
+    expect(fake.currentState.queue.length, 3);
+    expect(fake.currentState.queueIndex, 0);
+    expect(fake.currentState.currentTrack?.cid, 27451787552);
+
+    // 6. 真实手柄拖拽测试：按住第 2 项（index 2）手柄向上拖过第 0 项
+    final curTrackBeforeDrag = fake.currentState.currentTrack;
+    final handleFinder = find.byKey(const Key('queue_drag_2'));
+    await tester.ensureVisible(handleFinder);
+    await tester.pump();
+    final startPoint = tester.getCenter(handleFinder);
+    final gesture = await tester.startGesture(startPoint);
+    for (var step = 0; step < 8; step++) {
+      await gesture.moveBy(const Offset(0, -26));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(fake.moveCalls, isNotEmpty, reason: '拖拽手柄应触发 moveQueueItem');
+    expect(
+      identical(fake.currentState.currentTrack, curTrackBeforeDrag),
+      isTrue,
+      reason: '拖拽排序绝不能改变正在播放的曲目或打断播放',
+    );
+
+    // 7. 清空待播：弹窗确认后只剩当前正在播放的 1 首继续播
+    await tester.tap(find.byKey(const Key('queue_clear_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('清空待播队列？'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('queue_clear_confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(fake.currentState.queue.length, 1);
+    expect(fake.currentState.currentTrack?.cid, 27451787552);
+    expect(fake.currentState.status, PlaybackStatus.playing);
+    expect(find.text('播放队列（1）'), findsOneWidget);
+  });
+
+  testWidgets('详情选集「下一首播放」插到当前曲目之后，切下一首时立即播放该集', (tester) async {
+    final fake = await pumpHome(tester);
+    final firstBvid =
+        ((loadJson('test/fixtures/search.json')['data']['result'] as List)
+                .first['bvid'])
+            as String;
+
+    // 先快捷起播一首（单曲队列）
+    await tester.tap(find.byKey(Key('quick_play_$firstBvid')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final originalCid = fake.currentState.currentTrack?.cid;
+
+    // 打开详情，点第 2 集的「下一首播放」按钮（不点整行立即播放）
+    await tester.tap(find.text('测试歌曲 纯享版').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final playNextBtn = find.byKey(const Key('episode_play_next_1'));
+    await tester.ensureVisible(playNextBtn);
+    await tester.tap(playNextBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 当前播放曲目完全没被打断，队列变成 2 首且插入项在第 1 位
+    expect(fake.currentState.queue.length, 2);
+    expect(fake.currentState.queueIndex, 0);
+    expect(fake.currentState.currentTrack?.cid, originalCid);
+    expect(fake.currentState.queue[1].cid, 27451787637);
+
+    // 点迷你条「下一首」-> 切到刚插入的第 2 集
+    await tester.tap(find.byKey(const Key('mini_next')));
+    await tester.pump();
+    expect(fake.currentState.currentTrack?.cid, 27451787637);
   });
 }

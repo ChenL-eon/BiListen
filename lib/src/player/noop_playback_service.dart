@@ -78,6 +78,91 @@ class NoopPlaybackService implements PlaybackService {
   Future<void> playFromQueue(int index) async {}
 
   @override
+  Future<void> appendToQueue(List<TrackRef> tracks) async {
+    if (_disposed || tracks.isEmpty) return;
+    final next = List<TrackRef>.unmodifiable(<TrackRef>[
+      ..._state.queue,
+      ...tracks,
+    ]);
+    _set(
+      _state.copyWith(
+        queue: next,
+        queueIndex: _state.queueIndex < 0 ? 0 : _state.queueIndex,
+      ),
+    );
+  }
+
+  @override
+  Future<void> playNextInQueue(TrackRef track) async {
+    if (_disposed) return;
+    final q = List<TrackRef>.of(_state.queue);
+    final idx = _state.queueIndex >= 0 ? _state.queueIndex : 0;
+    q.insert(idx.clamp(0, q.length), track);
+    _set(_state.copyWith(queue: List<TrackRef>.unmodifiable(q)));
+  }
+
+  @override
+  Future<void> removeQueueItem(int index) async {
+    if (_disposed || index < 0 || index >= _state.queue.length) return;
+    final q = List<TrackRef>.of(_state.queue)..removeAt(index);
+    var curIdx = _state.queueIndex;
+    if (index < curIdx) curIdx -= 1;
+    _set(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(q),
+        queueIndex: q.isEmpty ? -1 : curIdx.clamp(0, q.length - 1),
+      ),
+    );
+  }
+
+  @override
+  Future<void> moveQueueItem(int oldIndex, int newIndex) async {
+    if (_disposed ||
+        oldIndex < 0 ||
+        oldIndex >= _state.queue.length ||
+        newIndex < 0 ||
+        newIndex >= _state.queue.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final q = List<TrackRef>.of(_state.queue);
+    final curObj = (_state.queueIndex >= 0 && _state.queueIndex < q.length)
+        ? q[_state.queueIndex]
+        : null;
+    final item = q.removeAt(oldIndex);
+    q.insert(newIndex, item);
+    final found = curObj == null
+        ? -1
+        : q.indexWhere((e) => identical(e, curObj));
+    _set(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(q),
+        queueIndex: found >= 0 ? found : _state.queueIndex,
+      ),
+    );
+  }
+
+  @override
+  Future<void> clearQueue({bool keepCurrent = true}) async {
+    if (_disposed) return;
+    if (keepCurrent &&
+        _state.currentTrack != null &&
+        _state.status != PlaybackStatus.idle &&
+        _state.queue.isNotEmpty) {
+      final cur =
+          _state.queue[_state.queueIndex.clamp(0, _state.queue.length - 1)];
+      _set(
+        _state.copyWith(
+          queue: List<TrackRef>.unmodifiable(<TrackRef>[cur]),
+          queueIndex: 0,
+        ),
+      );
+    } else {
+      _set(PlaybackState.initial());
+    }
+  }
+
+  @override
   Future<void> stop() async {
     _set(PlaybackState.initial());
   }

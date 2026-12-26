@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/bili_constants.dart';
 import '../core/theme/tokens.dart';
 import '../features/player/player_page.dart';
+import '../features/player/queue_page.dart';
 import '../player/playback_providers.dart';
 
 /// 常驻底部迷你播放条（功能验收壳，阶段 6 按 Figma 重定样式）。
@@ -107,6 +108,18 @@ class MiniPlayerBar extends ConsumerWidget {
                     tooltip: '下一首',
                     onPressed: () => service.next(),
                     icon: const Icon(Icons.skip_next),
+                  ),
+                  IconButton(
+                    key: const Key('mini_queue_button'),
+                    tooltip: '播放队列',
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const QueuePage(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.queue_music),
                   ),
                 ],
               ),

@@ -42,7 +42,13 @@
 
 ## 当前进度
 
-阶段 1（工程骨架，`m1-skeleton`）、阶段 2（B 站协议层 + 扫码登录 + 视频搜索，`m2-auth`，用户真机 5 项验收通过）已完成；当前为**阶段 3（最小可听闭环，`m3-playback`）**：Android `just_audio` + `audio_service` 音频播放、锁屏/通知栏媒体控制、详情选集起播、底部常驻迷你播放条与全屏播放骨架、音质切换与 403 自动重解析续播。Windows 播放（`media_kit`）在阶段 4 接入，详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+阶段 1（`m1-skeleton`）、阶段 2（B 站协议层 + 扫码登录 + 视频搜索，`m2-auth`）与阶段 3（最小可听闭环，`m3-playback`）均已通过用户真机验收。当前推进 **阶段 4（拆分为两步，2026-12-27 用户拍板）**：
+- **4a 完整队列管理（当前交付，tag `m4a-queue`）**：独立队列管理页（`QueuePage`），支持追加到队尾、下一首播放（插到当前正后方）、删除单曲（删当前首自动切补位、删唯一首停止）、按住手柄拖拽排序或点击跳播、清空待播（保留当前曲目继续播）；新增独立入口：全屏页右上角队列按钮、底部迷你播放条右侧队列按钮、详情弹窗「追加到队列」与每集「下一首播放」。首页标题为 **`BiTing · 阶段 4a`**（一眼区分 m3 旧包）。
+- **4b Windows `media_kit` 播放（下一阶段）**：接入 `media_kit` / `media_kit_libs_windows_audio` 并与 Android 共用 `PlaybackService` 契约；因 Linux 云机无法交叉编译 Windows `.exe`，已拍板通过 **GitHub 私有仓库 + GitHub Actions Windows runner** 云端免费编译出 Windows 绿色包交付验收（无需用户本地 Windows 安装开发环境）。
+
+队列暂存内存（App 进程内有效，杀进程重启清空；队列持久化与队列偏好归阶段 5 设置范围）。详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+
+防发旧包提示：Flutter AOT 的 `libapp.so` 中文字符串按 UTF-16LE 存储、纯英文 Key 按 UTF-8 存储；解包检索特征字符串时需按对应编码核对。
 
 ## 协议联网冒烟（可选，会真实请求 B 站）
 

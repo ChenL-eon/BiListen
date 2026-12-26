@@ -4,7 +4,7 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2、阶段 3 均已通过用户真机验收（tag `m2-auth`、`m3-playback`）；**下一步进入阶段 4（选集队列完善与 Windows `media_kit` 播放，暂定 tag `m4-queue-windows`）**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
+- 当前阶段：阶段 2、阶段 3 均已通过用户真机验收（tag `m2-auth`、`m3-playback`）；**阶段 4 经用户拍板拆为两步：4a 完整队列管理（tag `m4a-queue`）代码与测试已完成、出 Android 包待真机验收；4b Windows `media_kit` 播放（暂定 tag `m4b-windows-playback`）待 4a 验收后进行**；**GitHub 远程 CI、Windows 桌面编译属于「待外部验收」**。
 - Git 基线：本地分支 `main`，阶段 1 tag `m1-skeleton`、阶段 2 tag `m2-auth`、阶段 3 tag `m3-playback`（未 push 远程，用户尚未创建 GitHub 仓库）。
 
 ## 各阶段进度
@@ -12,7 +12,7 @@
 - [x] 阶段 1：工程骨架 + CI（tag `m1-skeleton`，本地已交付并获用户回复）
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
 - [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」：标题标识、起播与选集、迷你条与全屏控制、音质与循环、退后台与锁屏续播、通知栏控制与划卡停止均通过）
-- [ ] 阶段 4：选集与播放队列
+- [ ] 阶段 4（拆分推进）：4a 完整队列管理（代码/测试完成，`m4a-queue` 待真机验收）→ 4b Windows `media_kit` 播放（经 GitHub 私有仓库 Actions 云端编译 Windows 包验收）
 - [ ] 阶段 5：媒体库与设置
 - [ ] 阶段 6：Figma UI 还原与 Windows 联调
 
@@ -130,6 +130,47 @@
 | 设计风格 | 唯一来源为用户提供的 Figma 设计稿（链接待补，阶段 6 前给到即可）；阶段 2–5 用干净功能壳推进 | 2026-12-26 / 27 |
 | 二期范围 | SMTC、离线下载、云收藏夹同步、倍速、定时关闭、歌词、UP 主搜索均放 v0.1 之后 | 2026-12-26 / 27 |
 
+## 阶段 4a 已完成实现明细（完整队列管理，tag `m4a-queue`）
+
+> 2026-12-27 用户拍板阶段 4 拆分与 Windows 出包路径：① Windows 安装包走 **GitHub 私有仓库 + Actions `windows-latest` 云端编译**（用户本地 Windows 无需装 Flutter/VS 环境；Linux 云机不能交叉编译 Windows `.exe`）；② 阶段 4 拆两步，先做 4a 队列管理出 Android 包验收，再做 4b Windows `media_kit` 播放。
+
+### 1. 契约与纯 Dart 状态机（`PlaybackService` 扩展，零新增依赖）
+- 新增 5 个双端统一队列接口（`playback_service.dart`）：
+  - `appendToQueue(List<TrackRef>)`：追加到队尾，**不打断当前播放与进度**（队列内允许重复曲目）；若当前 idle 无活跃播放，直接以新列表起播第一首。
+  - `playNextInQueue(TrackRef)`：「下一首播放」插到当前曲目正后方；若当前首本身或紧邻下一首已是该曲目则不重复插入；idle 时直接起播。
+  - `removeQueueItem(int)`：删非当前项自动修正 `queueIndex` 不断播；删当前项时自动切播补位曲目（原下一首顺延到当前位置，删最后一项落到新末尾）；删唯一剩余项时停止回 idle 并清空队列。
+  - `moveQueueItem(int oldIndex, int newIndex)`：对齐 Flutter 3.50 `ReorderableListView.onReorderItem` 新接口语义（`newIndex` 已是移除位移后的最终下标，**不可再减 1**；旧 `onReorder` 已废弃弃用）。移动任何项（包括当前正在播的那首）**绝不调用引擎 load/play/seek**，只更新队列与 `queueIndex`；用对象引用 `identical` 追踪当前项新位置，队列有重复同 `key` 曲目也绝不指错。
+  - `clearQueue({bool keepCurrent = true})`：默认保留当前正在播放曲目作为唯一队列项继续播（UI「清空待播」），`keepCurrent: false` 则停止并清空全部回 idle。
+- **加载中改队列并发合并防覆盖**：新增队列版本号 `_queueRev` 与 `_runSession` 落地合并逻辑。歌曲正在联网解析（loading）时用户执行 `appendToQueue`/`moveQueueItem`/删非当前项，`_state.queue` 立即更新；等网络解析返回时不直接套用会话启动时的旧队列快照，而是合并到最新 `_state.queue` 并重新定位当前曲目实际下标（彻底解决「解析慢导致刚追加的歌被冲掉」的并发 bug）；对加载中被移除等极端重定向设有硬上限，数学上必终止。
+- **预取同步**：队列顺序/长度改变时（`_onQueueOrderChanged`）作废旧预取 Timer 和缓存，若当前正在播放则按新的顺序下一首重新排期预取。
+- `NoopPlaybackService` 同步实现全部新接口保证非 Android 平台测试安全；`BitingAudioHandler` 在队列顺序或 `queueIndex` 变化时同步推送 `playbackState` 与 `queue`，使通知栏媒体会话里的当前下标在拖拽排序后保持正确。
+
+### 2. 界面与入口（Material 3 功能壳，阶段 6 按 Figma 重定视觉，零新增依赖）
+- 新增独立队列管理页 `lib/src/features/player/queue_page.dart`（`QueuePage`）：
+  - 顶部显示队列总数与当前播放位置、操作提示文案，右侧「清空待播」按钮（带二次确认弹窗 `queue_clear_confirm`）；
+  - 列表使用 `ReorderableListView`（`onReorderItem` + `buildDefaultDragHandles: false`），行右侧放删除按钮（`queue_remove_$i`）与拖拽手柄 `ReorderableDragStartListener`（`queue_drag_$i`）；
+  - 每行 widget key 使用「曲目 key + 第几次出现」保证稳定且不重复，内层 `ListTile` 保留位置 key `queue_item_$i` 便于测试定位；点击非当前项跳播（`playFromQueue`），点当前项不重复加载打断自己；正在播放项显示高亮与均衡器图标。
+- **三个入口全部打通**：
+  1. 全屏播放页右上角 `player_queue_button` 改为跳转 `QueuePage`（替代阶段 3 的简单 bottom sheet）；
+  2. 底部迷你播放条右侧新增 `mini_queue_button`（队列图标），一键直达队列管理页；
+  3. 首页详情选集弹窗：顶部新增「追加到队列」按钮（`append_all_button`，追加整个合集/分 P 列表到队尾并提示；若原本未播放则直接起播第一首），每个选集行右侧新增「下一首播放」按钮（`episode_play_next_$i`，调 `playNextInQueue` 并提示）。
+- 首页标题改为 **`BiTing · 阶段 4a`**（真机即 `BiTing · 阶段 4a`，一眼区分阶段 3 的 `BiTing · 阶段 3` 旧包）。
+- 队列数据仅存内存（进程生命周期内有效，退出 App 重开不保留）；队列持久化/默认队列偏好归阶段 5 `shared_preferences` 设置项，本阶段不提前引依赖。
+
+### 3. 验证结果（真实命令输出）
+- `flutter analyze lib test tool` → **No issues found!**（0 issue）。
+- `flutter test` → **76/76 全部通过**（原 62 项全绿 + 新增 12 项核心队列测试 `test/player/queue_management_test.dart` + 2 项队列 UI 测试；涵盖拖拽手柄真实手势触发不断播、加载慢响应期间改队列并发合并不丢失、重复 key 引用定位、删当前项补位、清空待播、详情下一首插播后切下一首等）。
+- 联网冒烟 `dart run tool/smoke_guest.dart` → **SMOKE_RESULT: ALL_PASSED**（搜索 WBI、view 选集、playurl 三档、Range 防盗链 HTTP 206、二维码生成全通过）。
+- 测试踩坑记录：快捷起播后迷你播放条与搜索卡片同时显示同名标题，测试里 `find.text('测试歌曲 纯享版')` 会匹配到 2 个 widget 导致 `tap` 歧义报错，改用 `.first` 锁定搜索卡片解决。
+
+### 4. Android arm64 release 构建与防呆校验（实测）
+- **构建命令**：`flutter build apk --release --target-platform android-arm64`（单 ABI，产物 `build/app/outputs/flutter-apk/app-release.apk`），耗时 207.5s。
+- **交付安装包**：`dist/BiTing-0.1.0-m4a-queue-arm64.apk`（19,640,726 字节 ≈ 19.6MB）。
+- **防呆铁律三重实测核对结果（全部通过）**：
+  1. **MD5 一致性**：交付文件 `dist/BiTing-0.1.0-m4a-queue-arm64.apk` 的 MD5 为 **`8e82bb7ab57ed52a7dc56f0d3d72fa4d`**，与本轮构建原始产物 `build/app/outputs/flutter-apk/app-release.apk` 的 MD5 **完全一致**；与阶段 3 包（`a2a092f0...`）和阶段 2 包（`dc16a3a8...`）均不同。
+  2. **包内本阶段特征校验**：`libapp.so` 内 UTF-16LE 检索新标题字符串 **`'阶段 4a'` 存在（True）**，旧阶段标题 **`'阶段 3'` 已不存在（False）**；UTF-8 检索本阶段 5 个新增控件 Key（`queue_clear_confirm`、`queue_drag_`、`append_all_button`、`episode_play_next_`、`mini_queue_button`）全部为 **True**（注：Flutter AOT snapshot 中文按 UTF-16LE 存储，纯英文 Key 按 UTF-8 存储，检索时须按对应编码）。dex 内 `AudioServiceActivity` 与 `provideFlutterEngine` 均保留为 True。
+  3. **包信息签名一致性**：`com.biting.app`、`versionCode=1`、`versionName=0.1.0`、label `BiTing`；签名证书 SHA-256 为 **`bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**（与阶段 1/2/3 完全一致），可直接覆盖安装并保留原登录态。
+
 ## 已知风险与待外部验收项（诚实清单）
 1. **安卓真机扫码登录体验【已于 2026-12-27 验收通过】**：用户安装 `BiTing-0.1.0-m2-auth-fix1-arm64.apk` 实测 5 项全部通过（游客搜索与详情选集展示、扫码登录成功显示昵称头像、杀进程重启保持登录态、退出登录回游客且搜索可用、进扫码页立即取消顺畅关闭不卡死）。
 2. **登录态 FLAC / Hi-Res 参数【待登录后实测】**：离线游客冒烟只返回 `30216/30232/30280` 三档；FLAC/Hi-Res 是否需要调整 `fnval` 位组合（如 `4048`），仍需**用户登录态下的请求**实测后写入 `API.md`。当前代码在拿不到对应字段时会自动降级最高可用带宽，不会崩溃；协议层绝不伪造或绕过会员付费校验。
@@ -137,14 +178,19 @@
 4. **GitHub Actions CI【待远程仓库验收】**：用户尚未创建 GitHub 仓库，`.github/workflows/build.yml` 保留但未在云端 runner 真实跑过。`main` 与 `m2-auth` 均为本地 git 提交/tag。
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
 6. **阶段 3 真机播放、后台锁屏与通知栏控制【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m3-playback-arm64.apk`（MD5 `a2a092f0...`）实测后明确反馈「验收完毕，全部正常」，覆盖起播与详情选集、迷你条与全屏控制（进度/上下曲/队列跳播）、音质切换原位置续播与三态循环、退后台与锁屏持续播放、通知栏/锁屏媒体卡片控制与划卡停止、无歌词/倍速/定时/视频画面红线检查。
-7. **Windows 端阶段 3 行为说明**：`playbackServiceProvider` 在非 Android 平台返回 `NoopPlaybackService`（界面不崩，提示阶段 4 开放），Windows 实际播放按路线在阶段 4 接入 `media_kit`。
+7. **Windows 端当前行为说明**：`playbackServiceProvider` 在非 Android 平台仍返回 `NoopPlaybackService`（界面不崩），Windows 实际播放按用户拍板的阶段 4b 接入 `media_kit`，出包走 GitHub Actions Windows runner。
+8. **阶段 4a 队列管理真机体验【待用户真机验收】**：用户需安装 `BiTing-0.1.0-m4a-queue-arm64.apk`（首页标题 `BiTing · 阶段 4a`）实测：追加到队列不打断当前曲目、下一首插播后切下一首生效、队列页拖拽/删除（删当前首自动补位、删唯一首停止）/清空待播保留当前首，以及通知栏媒体卡片在队列调整后切歌正常。
 
-## 下一阶段任务包预览（阶段 4：选集队列完善与 Windows 播放，tag `m4-queue-windows` 暂定）
-- 目标：完整队列管理（队列页面增删/拖拽排序/清空/追加播放）、选集收藏衔接准备；接入 `media_kit` / `media_kit_libs_windows_audio` 实现 Windows 音频播放（与 Android 共用 `PlaybackService` 契约），Windows 编译需在 Windows 机器验收。
-- 需用户配合：Windows 实机验证环境（阶段 3 真机验收已于 2026-12-27 全部通过；Linux 云机无法交叉编译 Windows `.exe`，需确认走 GitHub Actions Windows runner 还是用户本地 Windows 编译，或暂缓实机验收）。
+## 下一阶段任务包预览
+- **当前交付验收**：阶段 4a 完整队列管理（tag `m4a-queue`），首页标题 `BiTing · 阶段 4a`。
+- **下一阶段 4b（Windows `media_kit` 播放，暂定 tag `m4b-windows-playback`）**：
+  - 需用户先提供一个已创建的 **GitHub 私有仓库地址**（用于 Actions 云端免费编译 Windows 包；推送认证方式到时按用户方便的方案配置）；
+  - 接入 `media_kit` / `media_kit_libs_windows_audio`（实现 `AudioEngine` 或独立 `WindowsPlaybackService` 适配 `PlaybackService` 契约），在 `playbackServiceProvider` 显式 `Platform.isWindows` 分支注入，补齐 `windows/` 原生插件注册与 CMake 配置；
+  - 配置 GitHub Actions workflow：推送/打 tag 后在 `windows-latest` 执行 `flutter build windows --release` 并打包 zip artifact / release 附件供用户下载实机测试，同时在 Windows runner 上跑 `flutter analyze` 和 `flutter test`。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
 - 2026-12-27：完成阶段 3 最小可听闭环（`just_audio` + `audio_service` 封装隔离于 Android 目录，纯 Dart `BitingPlaybackService` 处理队列/循环/切音质续播/403 重解析防死循环/预取下一首），接入常驻迷你播放条与全屏播放骨架（无歌词、无视频画面、无倍速/定时），首页详情支持播放全部与选集即播；离线测试 62/62 通过，`flutter analyze lib test tool` 0 issue，联网冒烟全 PASS；构建 arm64 APK 并打 tag `m3-playback`，真机播放项待用户验收。
 - 2026-12-27：用户真机安装 `m3-playback` 包验收 6 项全部正常，阶段 3 正式闭环；下一步进入阶段 4（选集队列管理 + Windows `media_kit` 播放），待确认 Windows 出包/实机验证路径后动工。
+- 2026-12-27：用户拍板阶段 4 拆分为 4a（完整队列管理）与 4b（Windows media_kit 播放），Windows 出包采用 GitHub 私有仓库 + Actions 云端编译。完成 4a 代码（5 个队列接口 + QueuePage + 3 处入口）与 14 项新测试（总计 76/76 通过、analyze 0 issue、联网冒烟 ALL_PASSED），构建 `m4a-queue` APK 交付真机验收。

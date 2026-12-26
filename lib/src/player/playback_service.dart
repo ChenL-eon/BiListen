@@ -180,6 +180,40 @@ abstract interface class PlaybackService {
   /// 跳转播放当前队列指定下标。
   Future<void> playFromQueue(int index);
 
+  /// 追加到当前队列末尾（阶段 4a 队列管理），**不打断当前正在播放的曲目与进度**。
+  ///
+  /// 边界语义：若当前处于 idle（尚未起播或已停止且队列为空），追加后将立即播放新加入的第一首；
+  /// 若 [tracks] 为空则不做任何事。队列内允许存在重复曲目。
+  Future<void> appendToQueue(List<TrackRef> tracks);
+
+  /// 设为「下一首播放」：把 [track] 插到当前正在播放的曲目正后方（紧邻的下一首），不打断当前播放。
+  ///
+  /// 边界语义：若当前正后方紧邻项与 [track] 的 `key` 相同，则不重复插入；若插入的就是当前
+  /// 正在播放的曲目本身，也不移动自己。若当前处于 idle 无活跃播放，则直接起播该曲目。
+  Future<void> playNextInQueue(TrackRef track);
+
+  /// 删除队列中下标为 [index] 的曲目。
+  ///
+  /// 边界语义：
+  /// - 删除非当前播放项：当前曲目与播放进度保持不变，`queueIndex` 自动跟随调整；
+  /// - 删除当前播放项：若删除后队列非空，自动切播补位到该位置的曲目（原下一首顺延）；
+  ///   若删除后队列为空，停止播放并回到 idle。
+  Future<void> removeQueueItem(int index);
+
+  /// 拖拽/按钮移动队列项：把原下标 [oldIndex] 的曲目移动到**移动完成后的最终下标** [newIndex]。
+  ///
+  /// 注意：参数语义对齐 Flutter 3.41+ `ReorderableListView.onReorderItem`（newIndex 已扣除移除位移）。
+  /// **绝不打断当前播放**：即使移动的是当前正在播放的那首，也只调整其队列位置和 `queueIndex`，
+  /// 不重新加载、不跳进度。越界或下标相等时不做任何事。
+  Future<void> moveQueueItem(int oldIndex, int newIndex);
+
+  /// 清空队列。
+  ///
+  /// [keepCurrent] 为 true（默认，UI「清空待播」语义）时：若当前有正在播放/暂停的曲目，只保留该曲目
+  /// 作为队列第 0 项继续播完，其余全部清除；若当前 idle 则清空全部。
+  /// [keepCurrent] 为 false 时：清空全部曲目并停止播放回到 idle。
+  Future<void> clearQueue({bool keepCurrent = true});
+
   Future<void> stop();
   Future<void> dispose();
 }

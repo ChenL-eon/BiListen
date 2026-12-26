@@ -7,6 +7,7 @@ import '../../core/constants/bili_constants.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/utils/format_utils.dart';
 import '../../player/playback_providers.dart';
+import 'queue_page.dart';
 
 /// 全屏播放页（阶段 3 功能验收骨架，阶段 6 按 Figma 还原正式视觉）。
 ///
@@ -60,8 +61,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         actions: [
           IconButton(
             key: const Key('player_queue_button'),
-            tooltip: '播放队列',
-            onPressed: () => _showQueueSheet(context, ref, state),
+            tooltip: '播放队列（${state.queue.length}）',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const QueuePage()),
+              );
+            },
             icon: const Icon(Icons.queue_music),
           ),
         ],
@@ -320,79 +325,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           ),
         ],
       ),
-    );
-  }
-
-  void _showQueueSheet(
-    BuildContext context,
-    WidgetRef ref,
-    PlaybackState state,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final q = state.queue;
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.spaceMd,
-                  vertical: AppTokens.spaceXs,
-                ),
-                child: Text(
-                  '当前队列（${q.length} 首）',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              Flexible(
-                child: q.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(AppTokens.spaceLg),
-                        child: Text('队列为空'),
-                      )
-                    : ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: q.length,
-                        itemBuilder: (context, i) {
-                          final item = q[i];
-                          final isCurrent = i == state.queueIndex;
-                          return ListTile(
-                            key: Key('queue_item_$i'),
-                            dense: true,
-                            leading: Text('${i + 1}'),
-                            title: Text(
-                              item.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: item.upName != null
-                                ? Text(
-                                    item.upName!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  )
-                                : null,
-                            trailing: isCurrent
-                                ? const Icon(Icons.volume_up)
-                                : null,
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              ref
-                                  .read(playbackServiceProvider)
-                                  .playFromQueue(i);
-                            },
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

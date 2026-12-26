@@ -61,6 +61,10 @@ class BitingPlaybackService implements PlaybackService {
   /// 会话代数令牌：切歌/stop/dispose 自增，使旧会话循环与慢响应立即失效。
   int _epoch = 0;
 
+  /// 队列结构版本号：append/remove/move/clear 等不打断当前播放的队列操作自增。
+  /// 供正在联网解析的 [_runSession] 检测「加载期间队列被用户修改过」，防止旧快照覆盖新队列。
+  int _queueRev = 0;
+
   /// 当前是否有恢复会话循环在运行（防止播放中事件与加载恢复并发重入）。
   bool _sessionLoopRunning = false;
 
@@ -349,6 +353,185 @@ class BitingPlaybackService implements PlaybackService {
     );
   }
 
+  bool get _hasActiveQueueContext {
+    return _state.queue.isNotEmpty &&
+        _state.currentTrack != null &&
+        _state.status != PlaybackStatus.idle &&
+        _state.queueIndex >= 0 &&
+        _state.queueIndex < _state.queue.length;
+  }
+
+  @override
+  Future<void> appendToQueue(List<TrackRef> tracks) async {
+    _ensureNotDisposed();
+    if (tracks.isEmpty) return;
+
+    if (_hasActiveQueueContext) {
+      // 已在播放/暂停/加载：只追加到队尾，当前曲目、进度、直链完全不动。
+      final nextQueue = List<TrackRef>.unmodifiable(<TrackRef>[
+        ..._state.queue,
+        ...tracks,
+      ]);
+      ++_queueRev;
+      _emit(_state.copyWith(queue: nextQueue));
+      _onQueueOrderChanged();
+      return;
+    }
+
+    // 当前 idle：没有正在播放的歌曲会被打断，直接以新追加的列表起播第一首。
+    await playTrack(tracks.first, queue: List<TrackRef>.unmodifiable(tracks));
+  }
+
+  @override
+  Future<void> playNextInQueue(TrackRef track) async {
+    _ensureNotDisposed();
+    if (!_hasActiveQueueContext) {
+      await playTrack(track, queue: <TrackRef>[track]);
+      return;
+    }
+
+    final curIdx = _state.queueIndex;
+    final q = _state.queue;
+    final current = q[curIdx];
+    // 插入的就是当前正在播放的曲目本身，或紧邻下一首已经是它：不重复插入、不动当前播放。
+    if (current.key == track.key) return;
+    if (curIdx + 1 < q.length && q[curIdx + 1].key == track.key) return;
+
+    final next = List<TrackRef>.of(q)..insert(curIdx + 1, track);
+    ++_queueRev;
+    // 只插入在 curIdx 之后的位置，当前播放曲目的下标 curIdx 保持不变。
+    _emit(_state.copyWith(queue: List<TrackRef>.unmodifiable(next)));
+    _onQueueOrderChanged();
+  }
+
+  @override
+  Future<void> removeQueueItem(int index) async {
+    _ensureNotDisposed();
+    final q = _state.queue;
+    if (index < 0 || index >= q.length) return;
+
+    final removingCurrent =
+        index == _state.queueIndex && _hasActiveQueueContext;
+    if (removingCurrent) {
+      final next = List<TrackRef>.of(q)..removeAt(index);
+      ++_queueRev;
+      if (next.isEmpty) {
+        await stop();
+        return;
+      }
+      // 删除当前项后自动播放补位曲目：原下一首自然顺延到 index 位置；删最后一项则落到新末尾。
+      final targetIdx = index < next.length ? index : next.length - 1;
+      await _runSession(
+        queue: List<TrackRef>.unmodifiable(next),
+        startIndex: targetIdx,
+        quality: _state.quality,
+        initialPosition: Duration.zero,
+        autoPlay: true,
+        allowSkipOnFail: true,
+        resetSkipBudget: true,
+      );
+      return;
+    }
+
+    // 删除非当前项：当前曲目引用、播放状态与进度完全保留。
+    final next = List<TrackRef>.of(q)..removeAt(index);
+    var curIdx = _state.queueIndex;
+    if (curIdx >= 0) {
+      if (index < curIdx) curIdx -= 1;
+      if (next.isEmpty) {
+        curIdx = -1;
+      } else if (curIdx >= next.length) {
+        curIdx = next.length - 1;
+      }
+    }
+    ++_queueRev;
+    _emit(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(next),
+        queueIndex: curIdx,
+      ),
+    );
+    _onQueueOrderChanged();
+  }
+
+  @override
+  Future<void> moveQueueItem(int oldIndex, int newIndex) async {
+    _ensureNotDisposed();
+    final q = _state.queue;
+    if (q.length < 2 ||
+        oldIndex < 0 ||
+        oldIndex >= q.length ||
+        newIndex < 0 ||
+        newIndex >= q.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+
+    final next = List<TrackRef>.of(q);
+    final moved = next.removeAt(oldIndex);
+    next.insert(newIndex, moved);
+
+    // 用对象引用 identical 追踪当前播放项的新下标：即使队列里有重复 key 的歌曲也绝不会指错。
+    var newCurIdx = _state.queueIndex;
+    if (_state.queueIndex >= 0 && _state.queueIndex < q.length) {
+      final curObj = q[_state.queueIndex];
+      final found = next.indexWhere((e) => identical(e, curObj));
+      if (found >= 0) newCurIdx = found;
+    }
+
+    ++_queueRev;
+    // 绝不调用引擎 load/play/seek：移动当前曲目本身也绝不打断音乐、不重置进度。
+    _emit(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(next),
+        queueIndex: newCurIdx,
+      ),
+    );
+    _onQueueOrderChanged();
+  }
+
+  @override
+  Future<void> clearQueue({bool keepCurrent = true}) async {
+    _ensureNotDisposed();
+    if (!keepCurrent) {
+      ++_queueRev;
+      await stop();
+      return;
+    }
+
+    if (!_hasActiveQueueContext) {
+      ++_queueRev;
+      await stop();
+      return;
+    }
+
+    if (_state.queue.length == 1 && _state.queueIndex == 0) return;
+
+    // 只保留正在播放的这一首作为队列唯一项继续播完，其余待播项清空。
+    final keepItem = _state.queue[_state.queueIndex];
+    ++_queueRev;
+    _emit(
+      _state.copyWith(
+        queue: List<TrackRef>.unmodifiable(<TrackRef>[keepItem]),
+        queueIndex: 0,
+      ),
+    );
+    _onQueueOrderChanged();
+  }
+
+  /// 队列顺序/长度变化后同步预取：下一首可能已变，作废旧预取缓存并按新顺序重新排期。
+  void _onQueueOrderChanged() {
+    _prefetchTimer?.cancel();
+    _prefetchTimer = null;
+    _prefetchCache = null;
+    if (_state.status == PlaybackStatus.playing &&
+        _state.loopMode != LoopMode.shuffle &&
+        _state.queue.length >= 2 &&
+        _state.queueIndex >= 0) {
+      _schedulePrefetch(_epoch, _state.queue, _state.queueIndex);
+    }
+  }
+
   /// 非重入有界会话循环：负责加载某首并处理「同一首重解析」与「自动切下一首」。
   ///
   /// 终止性证明（外层迭代）：每次失败必执行 `autoSkips++`，当
@@ -368,13 +551,14 @@ class BitingPlaybackService implements PlaybackService {
     int initialAutoSkips = 0,
     int initialStreamRetries = 0,
   }) async {
-    if (_disposed || queue.isEmpty) return;
+    var sessionQueue = queue;
+    if (_disposed || sessionQueue.isEmpty) return;
     final sessionId = ++_epoch;
     _prefetchTimer?.cancel();
     _sessionLoopRunning = true;
 
     try {
-      var index = startIndex.clamp(0, queue.length - 1);
+      var index = startIndex.clamp(0, sessionQueue.length - 1);
       var pos = initialPosition;
       var streamRetries = initialStreamRetries;
       var autoSkips = initialAutoSkips;
@@ -384,16 +568,19 @@ class BitingPlaybackService implements PlaybackService {
       while (true) {
         if (sessionId != _epoch || _disposed) return;
 
+        var redirectCount = 0;
         // 内层：同一首尝试（首次 + 最多 maxStreamRetriesPerTrack 次重解析续播）。
+        innerLoop:
         while (streamRetries <= maxStreamRetriesPerTrack) {
           if (sessionId != _epoch || _disposed) return;
 
-          final rawTrack = queue[index];
+          final rawTrack = sessionQueue[index];
+          final revBeforeResolve = _queueRev;
           _emit(
             _state.copyWith(
               status: PlaybackStatus.loading,
               currentTrack: rawTrack,
-              queue: List<TrackRef>.unmodifiable(queue),
+              queue: List<TrackRef>.unmodifiable(sessionQueue),
               queueIndex: index,
               position: pos,
               duration: rawTrack.durationSec > 0
@@ -436,7 +623,7 @@ class BitingPlaybackService implements PlaybackService {
 
           if (failure == null && resolved != null) {
             if (sessionId != _epoch || _disposed) return;
-            final updatedQueue = List<TrackRef>.of(queue)
+            final updatedQueue = List<TrackRef>.of(sessionQueue)
               ..[index] = resolved.track;
             _activeStream = resolved.stream;
 
@@ -448,6 +635,75 @@ class BitingPlaybackService implements PlaybackService {
               } catch (e) {
                 failure = e;
                 playStarted = false;
+              }
+            }
+
+            // 加载期间若用户执行过队列追加/删除/排序（_queueRev 变化），必须用最新 _state.queue 合并，
+            // 绝不能用会话启动时的旧队列快照覆盖用户的修改。
+            if (_queueRev != revBeforeResolve) {
+              final resolvedTrack = resolved.track;
+              final liveQueue = _state.queue;
+              var liveIdx = liveQueue.indexWhere(
+                (e) => e.key == resolvedTrack.key,
+              );
+              if (liveIdx < 0) {
+                liveIdx = liveQueue.indexWhere((e) => e.key == rawTrack.key);
+              }
+
+              if (liveIdx < 0 || liveQueue.isEmpty) {
+                // 正在加载的当前曲目已被用户从队列移除（如删当前项或清空队列）：暂停引擎。
+                await _engine.pause();
+                if (sessionId != _epoch || _disposed) return;
+                if (liveQueue.isEmpty) {
+                  _emit(
+                    PlaybackState(
+                      status: PlaybackStatus.idle,
+                      quality: currentQuality,
+                      loopMode: _state.loopMode,
+                      volume: _state.volume,
+                    ),
+                  );
+                  return;
+                }
+                // 队列里还有用户保留的其它歌曲：有界重定向到新队列第 0 首重新解析（最多 8 次硬上限）。
+                redirectCount++;
+                if (redirectCount > maxAutoSkipTracks) {
+                  failure = StateError('队列频繁变更导致播放重定向超限');
+                  break innerLoop;
+                }
+                sessionQueue = liveQueue;
+                index = 0;
+                pos = Duration.zero;
+                streamRetries = 0;
+                continue innerLoop;
+              }
+
+              final merged = List<TrackRef>.of(liveQueue)
+                ..[liveIdx] = resolved.track;
+              final mergedQueue = List<TrackRef>.unmodifiable(merged);
+              index = liveIdx;
+              sessionQueue = mergedQueue;
+              if (playStarted) {
+                if (sessionId != _epoch || _disposed) return;
+                final d = _state.duration > Duration.zero
+                    ? _state.duration
+                    : Duration(seconds: resolved.track.durationSec);
+                _emit(
+                  _state.copyWith(
+                    status: autoPlay
+                        ? PlaybackStatus.playing
+                        : PlaybackStatus.paused,
+                    currentTrack: resolved.track,
+                    queue: mergedQueue,
+                    queueIndex: index,
+                    position: pos,
+                    duration: d,
+                    quality: currentQuality,
+                    clearError: true,
+                  ),
+                );
+                if (autoPlay) _schedulePrefetch(sessionId, mergedQueue, index);
+                return;
               }
             }
 
@@ -502,7 +758,7 @@ class BitingPlaybackService implements PlaybackService {
         }
 
         // 外层：判断是否允许自动切下一首，以及是否触及防死循环上限。
-        if (!allowSkipOnFail || queue.length <= 1) {
+        if (!allowSkipOnFail || sessionQueue.length <= 1) {
           await _engine.pause();
           if (sessionId == _epoch && !_disposed) {
             _emit(
@@ -516,8 +772,8 @@ class BitingPlaybackService implements PlaybackService {
           return;
         }
 
-        final maxSkips = queue.length - 1 < maxAutoSkipTracks
-            ? queue.length - 1
+        final maxSkips = sessionQueue.length - 1 < maxAutoSkipTracks
+            ? sessionQueue.length - 1
             : maxAutoSkipTracks;
         autoSkips++;
         if (autoSkips > maxSkips) {
@@ -534,8 +790,8 @@ class BitingPlaybackService implements PlaybackService {
           return;
         }
 
-        // 切下一首继续外层循环（album/queue 遍历，每首独立分配新的重试额度）。
-        index = (index + 1) % queue.length;
+        // 切下一首继续外层循环（album/sessionQueue 遍历，每首独立分配新的重试额度）。
+        index = (index + 1) % sessionQueue.length;
         pos = Duration.zero;
         streamRetries = 0;
       }
