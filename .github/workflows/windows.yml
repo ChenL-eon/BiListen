@@ -1,0 +1,102 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows x64 Release 构建 (media_kit)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (精确锁定 3.50.4)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+
+      - name: Flutter version & enable windows-desktop
+        run: |
+          flutter --version
+          flutter config --enable-windows-desktop
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: 校验 DLL 完整性、写入使用说明并打包绿色 zip
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rel = "build/windows/x64/runner/Release"
+          $required = @(
+            "$rel/biting.exe",
+            "$rel/flutter_windows.dll",
+            "$rel/libmpv-2.dll",
+            "$rel/media_kit_libs_windows_audio_plugin.dll",
+            "$rel/data/app.so"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) {
+              Write-Error "缺少关键产物文件: $f"
+              exit 1
+            }
+            Write-Host "OK: $f"
+          }
+
+          Get-ChildItem -Recurse $rel | ForEach-Object { Write-Host $_.FullName.Replace((Resolve-Path $rel).Path, "") }
+
+          $note = @"
+BiTing 阶段 4b Windows 体验包（media_kit / libmpv 播放内核）
+==============================================================
+
+【运行方法】
+1. 必须先把整个 zip 完整解压到一个文件夹，切勿只单独把 biting.exe 拷出来双击。
+2. 双击解压目录内的 biting.exe 启动。
+   - 若出现 Windows SmartScreen「Windows 已保护你的电脑」提示：这是个人测试包未购买代码签名证书的正常提示，点击「更多信息」->「仍要运行」即可（代码签名在阶段 7 处理）。
+   - 包内原生窗口程序名为 biting.exe，应用内标题为 BiTing · 阶段 4b。
+
+【本阶段验收重点（仅测试 4b 新接入的 Windows 播放）】
+- 搜索 B 站视频 -> 点开选集 -> 起播、暂停/继续、进度条拖动、迷你播放条展开全屏。
+- 分 P 选集切换、队列页（播放全部/追加到队列/下一首播放/删除/拖拽排序/清空待播）。
+- 音质切换（流畅/标准/高清）与三种循环模式（列表循环/单曲循环/随机播放）。
+- 播完一集自动切下一集；播放中若遇到链接过期 403 会自动重解析续播（无需手动操作）。
+- 本机音量键/系统音量与全屏音量滑块：内部 0~1 已换算为 mpv 0~100。
+- 纯音频播放：不显示任何视频画面、不显示 mpv 屏幕控制条。
+
+【按既定红线本阶段不做】
+- 不做歌词、视频画面、UP 主搜索、离线下载、倍速、定时关闭。
+- 暂不接 Windows SMTC 系统媒体控制（阶段 7 再评估托盘/热键等桌面体验）。
+- 本地收藏/历史持久化（drift）在阶段 5 实现；本阶段界面仍是干净骨架壳，正式视觉在阶段 6 按 Figma 稿还原。
+
+【问题反馈】
+如无法启动或无声，请把解压目录截图及报错提示发回即可。
+"@
+          Set-Content -Path "$rel/使用说明.txt" -Value $note -Encoding UTF8
+
+          $zipName = "BiTing-0.1.0-m4b-windows-x64.zip"
+          if (Test-Path $zipName) { Remove-Item $zipName -Force }
+          Compress-Archive -Path "$rel/*" -DestinationPath $zipName -Force
+          $hash = (Get-FileHash $zipName -Algorithm MD5).Hash.ToLower()
+          Write-Host "ZIP_MD5=$hash"
+          Write-Host "ZIP_BYTES=$((Get-Item $zipName).Length)"
+          Set-Content -Path "windows-zip-md5.txt" -Value "$hash  $zipName" -Encoding ASCII
+
+      - name: Upload Windows 绿色包 zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BiTing-0.1.0-m4b-windows-x64
+          path: |
+            BiTing-0.1.0-m4b-windows-x64.zip
+            windows-zip-md5.txt
+          if-no-files-found: error
+          retention-days: 14

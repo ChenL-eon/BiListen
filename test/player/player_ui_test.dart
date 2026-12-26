@@ -318,8 +318,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    // 标题显示阶段 4a（区别于阶段 3 旧包）
-    expect(find.text('BiTing · 阶段 4a'), findsOneWidget);
+    // 标题显示阶段 4b（区别于 4a 与阶段 3 旧包）
+    expect(find.text('BiTing · 阶段 4b'), findsOneWidget);
     expect(firstBvid, isNotEmpty);
     return fakePlayer;
   }

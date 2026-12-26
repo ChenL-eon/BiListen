@@ -96,7 +96,7 @@ BiTing 是一个 **Android + Windows** 双端的音乐播放器，**播放源来
 
 - 功能：按第 3、4 节逐项人工点检；
 - 工程：`flutter analyze` 0 issue、`flutter test` 全绿；
-- 双端：Android 真机安装运行；Windows 本机 `flutter build windows` 后运行；
+- 双端：Android 真机安装运行；Windows 绿色包解压运行（阶段 4b 起由 GitHub Actions `windows-latest` 执行 `flutter build windows --release` 产出完整 zip，用户 Windows 本机直接运行 `biting.exe` 验收；具备 VS C++ 环境的 Windows 本机也可自行 `flutter build windows`）；
 - 无新增未登记依赖；`docs/PROGRESS.md` 更新。
 
 ## 9. 里程碑映射

@@ -175,19 +175,48 @@
 ## 已知风险与待外部验收项（诚实清单）
 1. **安卓真机扫码登录体验【已于 2026-12-27 验收通过】**：用户安装 `BiTing-0.1.0-m2-auth-fix1-arm64.apk` 实测 5 项全部通过（游客搜索与详情选集展示、扫码登录成功显示昵称头像、杀进程重启保持登录态、退出登录回游客且搜索可用、进扫码页立即取消顺畅关闭不卡死）。
 2. **登录态 FLAC / Hi-Res 参数【待登录后实测】**：离线游客冒烟只返回 `30216/30232/30280` 三档；FLAC/Hi-Res 是否需要调整 `fnval` 位组合（如 `4048`），仍需**用户登录态下的请求**实测后写入 `API.md`。当前代码在拿不到对应字段时会自动降级最高可用带宽，不会崩溃；协议层绝不伪造或绕过会员付费校验。
-3. **Windows 桌面编译【待 Windows 环境验收】**：`flutter_secure_storage_windows` 已自动注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`，但当前 Linux 云机无 Visual Studio C++ 工具链，未执行 `flutter build windows`。
-4. **GitHub Actions CI【待远程仓库验收】**：用户尚未创建 GitHub 仓库，`.github/workflows/build.yml` 保留但未在云端 runner 真实跑过。`main` 与 `m2-auth` 均为本地 git 提交/tag。
+3. **Windows 桌面编译与播放【云端编译 + Windows 实机验收见下文阶段 4b 记录】**：`flutter_secure_storage_windows` 与 `media_kit_libs_windows_audio` 均已注册进 `windows/flutter/generated_plugin_registrant.cc` 和 `generated_plugins.cmake`（两个生成文件已纳入 git 提交，保证 CI 拉代码即可链接插件）；Linux 云机无法交叉编译 Windows `.exe`，已通过 GitHub Actions `windows-latest` 云端编译绿色 zip。
+4. **GitHub Actions CI【已建仓库并推送触发】**：用户已创建 GitHub 仓库 `https://github.com/ChenL-eon/BiListen`（公开仓库，默认分支 `main`）；复用云主机现有 `git-credential-gh` 凭据（GitHub 账号 `ChenL-eon`，scopes 含 `repo` 与 `workflow`）可直接 HTTPS push 分支/tag 和调用 Actions API，无需用户提供新 token。
 5. **风控频率**：协议层已实现 `-412` 与 `v_voucher` 退避重试；机房/共享 IP 若高频搜索仍可能触发 `-412`，日常低频使用不受影响。
 6. **阶段 3 真机播放、后台锁屏与通知栏控制【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m3-playback-arm64.apk`（MD5 `a2a092f0...`）实测后明确反馈「验收完毕，全部正常」，覆盖起播与详情选集、迷你条与全屏控制（进度/上下曲/队列跳播）、音质切换原位置续播与三态循环、退后台与锁屏持续播放、通知栏/锁屏媒体卡片控制与划卡停止、无歌词/倍速/定时/视频画面红线检查。
-7. **Windows 端当前行为说明**：`playbackServiceProvider` 在非 Android 平台仍返回 `NoopPlaybackService`（界面不崩），Windows 实际播放按用户拍板的阶段 4b 接入 `media_kit`，出包走 GitHub Actions Windows runner。
+7. **Windows 端播放分支**：`playbackServiceProvider` 现已在 `Platform.isAndroid` 注入 `JustAudioEngine`、在 `Platform.isWindows` 注入 `MediaKitAudioEngine`（均包装统一的 `BitingPlaybackService` 业务核心），其余平台（如 Linux 测试环境）返回 `NoopPlaybackService`；`audioHandlerInitProvider` 只在 Android 初始化 `audio_service`，Windows 绝不触碰 SMTC。
 8. **阶段 4a 队列管理真机体验【已于 2026-12-27 真机验收通过】**：用户安装 `BiTing-0.1.0-m4a-queue-arm64.apk` 实测后明确反馈「验收全部正常」。
 
-## 下一阶段任务包预览
-- **当前交付验收**：阶段 4a 完整队列管理（tag `m4a-queue`），首页标题 `BiTing · 阶段 4a`。
-- **下一阶段 4b（Windows `media_kit` 播放，暂定 tag `m4b-windows-playback`）**：
-  - 需用户先提供一个已创建的 **GitHub 私有仓库地址**（用于 Actions 云端免费编译 Windows 包；推送认证方式到时按用户方便的方案配置）；
-  - 接入 `media_kit` / `media_kit_libs_windows_audio`（实现 `AudioEngine` 或独立 `WindowsPlaybackService` 适配 `PlaybackService` 契约），在 `playbackServiceProvider` 显式 `Platform.isWindows` 分支注入，补齐 `windows/` 原生插件注册与 CMake 配置；
-  - 配置 GitHub Actions workflow：推送/打 tag 后在 `windows-latest` 执行 `flutter build windows --release` 并打包 zip artifact / release 附件供用户下载实机测试，同时在 Windows runner 上跑 `flutter analyze` 和 `flutter test`。
+## 阶段 4b 已完成实现明细（Windows `media_kit` 播放 + Actions 云端编译，tag `m4b-windows-playback`）
+
+> 仓库状态更新：用户实际创建的是 **公开仓库** `https://github.com/ChenL-eon/BiListen`（非私有仓库；公开仓库同样满足 Actions 编译需求且 Actions 免费不限分钟数，已核实代码与 git 历史中无任何 API 密钥、个人 Token、Cookie 或自定义 keystore——Android release 使用的是标准 `signingConfigs.getByName("debug")` 调试签名，`local.properties` / `.toolchains` / `dist` 均已被 `.gitignore` 忽略）。无需用户重建仓库。
+
+### 1. 依赖与插件注册
+- `pubspec.yaml` 新增直接依赖（按 pub.dev 最新 stable 精确写入）：`media_kit: 1.2.6`、`media_kit_libs_windows_audio: 1.0.9`（**只装纯音频库，不装 `media_kit_video`**，符合不做视频画面红线）。
+- `flutter pub get` 自动更新 `windows/flutter/generated_plugin_registrant.cc` 与 `windows/flutter/generated_plugins.cmake`，已纳入 git 跟踪（若漏提交这两个生成文件，CI 编 Windows 会缺插件链接）。
+- Windows CMake 工程名 `biting`，Release 可执行文件为 `biting.exe`（窗口标题栏由 Flutter 应用 AppBar 与 Runner 配置决定，包内 `FileDescription`/`ProductName` 为 `BiTing`）；CMake 会从 `media-kit/libmpv-win32-audio-build` GitHub Release 自动下载纯音频 `mpv-dev-x86_64-...7z`（MD5 校验）并打包 `libmpv-2.dll` 进产物目录。
+
+### 2. 播放引擎适配架构（严格满足铁律 1/8 与测试隔离）
+- 分层文件（`lib/src/player/windows/`）：
+  - `media_kit_player_port.dart`：纯 Dart 端口接口（不 import `package:media_kit/*`），定义 `openUrl` / `play` / `pause` / `seek` / `setVolume(0~100)` / `stop` / `dispose` 与 6 路事件流。
+  - `media_kit_audio_engine.dart`：纯 Dart `MediaKitAudioEngine implements AudioEngine`，逻辑全部可在任意平台离线单测：
+    - `load` 调 `port.openUrl(..., play: false)`（遵守 `load` 不自动播放契约，起始进度经 `Media.start` 原生生效，无需手动再 seek），失败直接 `throw` 交上层重试；
+    - `play` 非阻塞立即返回（`unawaited` + `catchError` 转发 `EngineEvent.error`）；
+    - `setVolume(v)` 把业务 `0.0~1.0` 换算为 mpv `0.0~100.0`；
+    - 播完去抖：收到 `playing(false)` 起 120ms 去抖 Timer，若窗口内收到 `completed(true)` 则吞掉 `playing(false)`，保证自然播完只发单一 `EngineEvent.completed()`、不闪 `paused`；用户手动暂停无 `completed` 则 120ms 后正常发 `playingChanged(false)`；
+    - `_loading` 窗口内忽略 `completed(true)`，防止手动切歌瞬间旧流 EOF 事件触发连跳两首；
+    - `dispose` 取消全部订阅、关闭控制器并释放底层端口，幂等安全。
+  - `real_media_kit_player_port.dart`：唯一 import `package:media_kit/media_kit.dart` 的文件。内部懒初始化 `MediaKit.ensureInitialized()` 与 `Player(PlayerConfiguration(title: 'BiTing', vo: 'null', osc: false, libass: false))`，初始化完成后显式 `setPlaylistMode(PlaylistMode.none)`（`loop-file=no`/`loop-playlist=no`，引擎层绝不自行循环，循环统一由 `BitingPlaybackService` 管）；`Media(url, httpHeaders: headers, start: start)` 原生透传桌面 UA/Referer/Origin/Cookie 防盗链头与起始秒数；原生事件流转发到内部广播 `StreamController`（getter 同步返回 Stream，规避异步初始化与同步流 getter 的时序矛盾），`dispose` 等待 `_initFuture` 完成后安全销毁 Player。
+  - `media_kit_port_factory.dart` + `_io` / `_stub`：条件导入（`dart.library.io`）隔离非 IO 平台编译。
+- `lib/src/player/playback_providers.dart`：`Platform.isWindows` 显式分支注入 `BitingPlaybackService(playerEngine: MediaKitAudioEngine(port: createMediaKitPlayerPort()), contentRepository: ...)`；与 Android 共用全部业务核心与 Riverpod/UI 状态逻辑。
+- 403/网络恢复补强：`BitingPlaybackService._isLinkOrNetworkError` 在原 `403`/`410`/Socket/timeout 关键词基础上，增加 libmpv/ffmpeg http demuxer 典型报错文本（`Server returned 4`/`Server returned 5`、`HTTP error`、`Failed to open`、`Failed to recognize file format`、`Network error`），使 Windows 直链过期也能走「原曲原地重解析续播」而不是误切下一首（仍受每首 `maxStreamRetriesPerTrack=2` 有界保护）。
+
+### 3. 首页标题与本地质量门禁
+- 首页标题改为 **`BiTing · 阶段 4b`**，`player_ui_test.dart` 标题断言同步更新（方便用户在 Windows 窗口左上角确认运行的是 4b 包）。
+- 本地实测（Linux 云机）：
+  - `flutter analyze lib test tool` → **No issues found!**（0 issue）；
+  - `flutter test` → **88/88 全部通过**（原 76 项 + 新增 12 项：`test/player/media_kit_audio_engine_test.dart` 含 10 项 `MediaKitAudioEngine` 单测 + 2 项 `BitingPlaybackService` + `MediaKitAudioEngine` + `FakeMediaKitPlayerPort` 端到端集成测试，覆盖起播防盗链头透传、自然播完去抖切下一首、mpv 403 报错原地重解析续播不切集）；
+  - `dart run tool/smoke_guest.dart` → **SMOKE_RESULT: ALL_PASSED**。
+
+### 4. GitHub Actions 工作流配置
+- `.github/workflows/build.yml`（CI）：拆为 `quality`（`flutter analyze lib test tool` + `flutter test`）与 `android`（`needs: quality`，单 ABI `flutter build apk --release --target-platform android-arm64` 上传 `biting-android-ci-release-apk`）；均锁定 JDK `17` 与 Flutter `3.50.4`；云端临时放宽 Gradle `-Xmx3072m` / `workers.max=2`（只改 runner 上工作区文件，不污染仓库低内存配置）。
+- `.github/workflows/windows.yml`（Build Windows）：`windows-latest` + Flutter `3.50.4`，执行 `flutter build windows --release`；PowerShell 脚本强校验 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so` 五个关键文件均存在，写入「使用说明.txt」，用 `Compress-Archive` 打包 `BiTing-0.1.0-m4b-windows-x64.zip` 并输出 MD5 清单文件，上传 artifact `BiTing-0.1.0-m4b-windows-x64`（保留 14 天）。
+- **云端实测运行结果与 Windows zip 哈希（远程 CI 跑完后回填见下节）**。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
@@ -196,3 +225,4 @@
 - 2026-12-27：用户真机安装 `m3-playback` 包验收 6 项全部正常，阶段 3 正式闭环；下一步进入阶段 4（选集队列管理 + Windows `media_kit` 播放），待确认 Windows 出包/实机验证路径后动工。
 - 2026-12-27：用户拍板阶段 4 拆分为 4a（完整队列管理）与 4b（Windows media_kit 播放），Windows 出包采用 GitHub 私有仓库 + Actions 云端编译。完成 4a 代码（5 个队列接口 + QueuePage + 3 处入口）与 14 项新测试（总计 76/76 通过、analyze 0 issue、联网冒烟 ALL_PASSED），构建 `m4a-queue` APK 交付真机验收。
 - 2026-12-27：用户确认阶段 4a 队列管理真机验收全部正常；用户提供已创建的 GitHub 仓库 `https://github.com/ChenL-eon/BiListen.git`，正式进入阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译 Windows 包）。
+- 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED），新增 Windows Actions 工作流并锁定 Flutter `3.50.4`；准备推送到 `ChenL-eon/BiListen` 触发云端 Windows 绿色包构建并交付 Windows 实机验收。

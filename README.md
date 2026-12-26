@@ -2,7 +2,9 @@
 
 播放源来自哔哩哔哩的跨端音乐播放器（Android + Windows）。
 
-技术栈：Flutter（Material 3 / `material_ui`）+ Dart，状态管理 Riverpod，网络 dio，本地库 drift（阶段 5 引入），Android 播放 just_audio + audio_service（阶段 3），Windows 播放 media_kit（阶段 4）。
+技术栈：Flutter（Material 3 / `material_ui`）+ Dart，状态管理 Riverpod，网络 dio，本地库 drift（阶段 5 引入），Android 播放 just_audio + audio_service（阶段 3），Windows 播放 media_kit / `media_kit_libs_windows_audio`（阶段 4b，纯音频无视频输出）。
+
+GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码无密钥/Cookie，GitHub Actions 公开仓库免费不限分钟数）。
 
 ## 必读文档
 
@@ -36,15 +38,30 @@
   flutter build windows --debug   # 产物在 build\windows\x64\runner\Debug\biting.exe
   ```
 
-## CI
+## CI 与云端出包（GitHub Actions）
 
-推送 `main` 分支或提 PR 会触发 GitHub Actions（`.github/workflows/build.yml`），在 Ubuntu 上执行 `flutter analyze`、`flutter test` 和 `flutter build apk --debug`，并在 Artifacts 上传 `biting-android-debug-apk`（阶段 1 用 debug 签名便于直接侧载验收，正式签名在阶段 8 配置）。
+仓库远程为 `https://github.com/ChenL-eon/BiListen`。两套工作流均精确锁定与本地一致的 **Flutter `3.50.4`**（stable）与 **JDK 17**：
+
+1. **`.github/workflows/build.yml`（CI）**：推送 `main`、PR 或手动触发时运行：
+   - `quality` job（`ubuntu-latest`）：`flutter analyze lib test tool`（0 issue 门禁）+ `flutter test`；
+   - `android` job（`ubuntu-latest`，依赖 `quality` 通过）：`flutter build apk --release --target-platform android-arm64`，上传 `biting-android-ci-release-apk`。
+   - 注意：CI runner 上的 Android release 使用 GitHub 云端自动生成的 debug 签名，**与本地交付包签名指纹（`bc17aba4...`）不同**，CI 的 Android artifact 仅作远程编译验证；日常装机覆盖升级请用本地交付的 APK（签名一致可保留登录态）。
+2. **`.github/workflows/windows.yml`（Build Windows）**：推送 `main`、正式发布 tag（`v*`）或手动 `workflow_dispatch` 时在 `windows-latest` 运行：
+   - `flutter build windows --release`（使用 `media_kit_libs_windows_audio` 纯音频 libmpv，CMake 自动下载校验 `libmpv-2.dll`）；
+   - 自动校验 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so` 齐全并写入「使用说明.txt」，打成完整绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`；
+   - 上传 Artifact `BiTing-0.1.0-m4b-windows-x64`（在 GitHub 仓库 Actions 对应运行页底部下载，或用 GitHub API 下载 artifact zip 后取出内层包）。**必须完整解压整个 zip 后双击 `biting.exe`，不能只拷出 exe 单文件运行。**
 
 ## 当前进度
 
-阶段 1（`m1-skeleton`）、阶段 2（B 站协议层 + 扫码登录 + 视频搜索，`m2-auth`）与阶段 3（最小可听闭环，`m3-playback`）均已通过用户真机验收。当前推进 **阶段 4（拆分为两步，2026-12-27 用户拍板）**：
-- **4a 完整队列管理（当前交付，tag `m4a-queue`）**：独立队列管理页（`QueuePage`），支持追加到队尾、下一首播放（插到当前正后方）、删除单曲（删当前首自动切补位、删唯一首停止）、按住手柄拖拽排序或点击跳播、清空待播（保留当前曲目继续播）；新增独立入口：全屏页右上角队列按钮、底部迷你播放条右侧队列按钮、详情弹窗「追加到队列」与每集「下一首播放」。首页标题为 **`BiTing · 阶段 4a`**（一眼区分 m3 旧包）。
-- **4b Windows `media_kit` 播放（下一阶段）**：接入 `media_kit` / `media_kit_libs_windows_audio` 并与 Android 共用 `PlaybackService` 契约；因 Linux 云机无法交叉编译 Windows `.exe`，已拍板通过 **GitHub 私有仓库 + GitHub Actions Windows runner** 云端免费编译出 Windows 绿色包交付验收（无需用户本地 Windows 安装开发环境）。
+阶段 1（`m1-skeleton`）、阶段 2（协议层 + 扫码登录 + 视频搜索，`m2-auth`）、阶段 3（最小可听闭环，`m3-playback`）与 **4a（完整队列管理，`m4a-queue`）均已通过用户真机验收**。当前交付 **阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译，tag `m4b-windows-playback`）**：
+
+- **4a 完整队列管理（已验收通过）**：独立队列页 `QueuePage`，支持追加到队尾、下一首播放、删除单曲（删当前首自动切补位、删唯一首停止）、手柄拖拽排序或点击跳播、清空待播；全屏右上角、迷你播放条、详情弹窗三处入口齐全。
+- **4b Windows `media_kit` 播放（当前交付）**：
+  - 引入 `media_kit: 1.2.6` + `media_kit_libs_windows_audio: 1.0.9`（纯音频包，不含 `media_kit_video`）。
+  - 架构采用「纯 Dart 引擎适配层 + 端口隔离 + 条件导入」：`MediaKitAudioEngine` 实现 `AudioEngine` 接口与上层 `BitingPlaybackService` 对接（双端共用队列、循环模式、切音质原进度续播、403 自动重解析续播、预取下一首逻辑）；原生 mpv 封装在 `RealMediaKitPlayerPort`（仅 `Platform.isWindows` 分支经条件导入实例化，懒加载 `MediaKit.ensureInitialized()`，`PlaylistMode.none` 关闭引擎层循环，`Media.httpHeaders` 透传防盗链头，`Media.start` 起始进度定位，`setVolume` 把业务 0~1 换算为 mpv 0~100，播完 120ms 去抖合并 `playing(false)` 与 `completed(true)` 避免闪暂停）。
+  - 播放内核配置 `vo: 'null'`、`osc: false`、`libass: false`（纯音频、无视频画面、无 mpv 屏幕控制条），音量合成器显示名 `BiTing`。
+  - 首页标题为 **`BiTing · 阶段 4b`**（Windows 窗口 AppBar 一眼确认新包）。
+  - Windows 绿色包由 `.github/workflows/windows.yml` 在 `windows-latest` 编译打包并交付验收（用户 Windows 无需安装任何开发环境）。
 
 队列暂存内存（App 进程内有效，杀进程重启清空；队列持久化与队列偏好归阶段 5 设置范围）。详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
 

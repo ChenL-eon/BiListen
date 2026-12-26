@@ -12,7 +12,7 @@ import '../features/search/search_controller.dart';
 import '../player/playback_providers.dart';
 import '../widgets/mini_player_bar.dart';
 
-/// 阶段 4a 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
+/// 阶段 4b 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
 class Stage2HomePage extends ConsumerStatefulWidget {
   const Stage2HomePage({super.key});
 
@@ -60,7 +60,7 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 4a')),
+      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 4b')),
       bottomNavigationBar: const MiniPlayerBar(),
       body: SafeArea(
         child: Column(

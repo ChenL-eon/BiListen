@@ -823,7 +823,15 @@ class BitingPlaybackService implements PlaybackService {
         s.contains('HttpException') ||
         s.contains('timeout') ||
         s.contains('TimeoutException') ||
-        s.contains('Failed host lookup');
+        s.contains('Failed host lookup') ||
+        // libmpv / ffmpeg http 拉流报错文本（Windows media_kit 引擎错误回流）。
+        s.contains('Server returned 4') ||
+        s.contains('Server returned 5') ||
+        s.contains('HTTP error') ||
+        s.contains('http error') ||
+        s.contains('Failed to open') ||
+        s.contains('Failed to recognize file format') ||
+        s.contains('Network error');
   }
 
   Future<({TrackRef track, StreamInfo stream})> _resolveTrackStream(
