@@ -61,7 +61,9 @@
   - 官方 `flutter analyze lib test tool` → **`No issues found! (ran in 25.6s)`，退出码 0**（本地 SDK 装在项目内 `.toolchains` 下，若不带目录参数 `flutter analyze` 会把整个项目根目录交给分析器扫描工具链缓存文件导致卡死，详见 README 排错备忘第 8 条；CI 环境不带 `.toolchains`，`.github/workflows/build.yml` 中直接跑 `flutter analyze` 不受影响）。
 - **Android release 构建与包检查**：
   - 命令：`flutter build apk --release --target-platform android-arm64` → 成功（退出码 0，耗时 228.9s；产物 `build/app/outputs/flutter-apk/app-release.apk`）。
-  - 打包产物 `dist/BiTing-0.1.0-m2-auth-arm64-release.apk`（`ls -lh` 实测 **15MB**）。仅构建 arm64 单 ABI 的原因：首次引入 `flutter_secure_storage` 传递的原生钩子包后，多 ABI（arm/arm64/x64）并发构建会在 `.dart_tool/hooks_runner/` 的 `.lock` 文件锁上自我并发死锁（在 FUSE 网络云盘上卡 10 分钟零进展）；改为单 ABI 后钩子瞬间通过。用户装机也是 arm64 手机，单 ABI 足够。
+  - 最终交付用户的正确安装包为 **`dist/BiTing-0.1.0-m2-auth-fix1-arm64.apk`**（MD5 `dc16a3a8481803bb4f083161fa739cb2`，`libapp.so` 5632KB，含阶段 2 特征字符串 `biting_bili_cookies_v1`、`qrcode/generate`、`qrcode/poll` 与 `FlutterSecureStorage`）。
+  - **事故与防呆记录（诚实记录）**：不带 `--split-per-abi` 的 `flutter build apk --release --target-platform android-arm64` 输出文件名是 `app-release.apk`，而初次复制脚本误写为复制阶段 1 残留的 `app-arm64-v8a-release.apk`，导致首发的 m2 安装包实际 MD5 与 m1 旧包完全相同（只验包名/版本/签名未能发现）。**防呆铁律：以后交付 APK 必须同时核对 ① 交付文件 MD5 与本轮最新构建产物完全一致；② 解包 `libapp.so`/`dex` 确认含本阶段新增的特征字符串或类名。**
+  - 仅构建 arm64 单 ABI 的原因：首次引入 `flutter_secure_storage` 传递的原生钩子包后，多 ABI（arm/arm64/x64）并发构建会在 `.dart_tool/hooks_runner/` 的 `.lock` 文件锁上自我并发死锁（在 FUSE 网络云盘上卡 10 分钟零进展）；改为单 ABI 后钩子瞬间通过。
   - `aapt2 dump badging` 实测：`name='com.biting.app'`、`versionCode='2001'`（arm64 ABI 偏移正常）、`versionName='0.1.0'`、`application-label:'BiTing'`、`targetSdkVersion:'36'`、`INTERNET` 权限在列。
   - `apksigner verify` 验签通过，证书 SHA-256 `bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`，**与阶段 1 安装包完全一致（可直接覆盖安装，无需卸载）**。
 
