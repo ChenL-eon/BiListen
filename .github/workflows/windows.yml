@@ -8,14 +8,14 @@ on:
 
 jobs:
   windows:
-    name: Windows x64 Release 构建 (media_kit)
+    name: Windows x64 Release Build (media_kit)
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Flutter (精确锁定 3.50.4)
+      - name: Setup Flutter 3.50.4
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -33,7 +33,7 @@ jobs:
       - name: Build Windows Release
         run: flutter build windows --release
 
-      - name: 校验 DLL 完整性、拷贝使用说明并打包绿色 zip
+      - name: Verify bundle DLLs and package portable zip
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -41,13 +41,13 @@ jobs:
           $required = @("$rel/biting.exe", "$rel/flutter_windows.dll", "$rel/libmpv-2.dll", "$rel/media_kit_libs_windows_audio_plugin.dll", "$rel/data/app.so")
           foreach ($f in $required) {
             if (-not (Test-Path $f)) {
-              Write-Error "缺少关键产物文件: $f"
+              Write-Error "Missing required bundle file: $f"
               exit 1
             }
             Write-Host "OK: $f"
           }
           Get-ChildItem $rel | ForEach-Object { Write-Host $_.Name }
-          Copy-Item "tool/windows_package_note.txt" "$rel/使用说明.txt" -Force
+          Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force
           $zipName = "BiTing-0.1.0-m4b-windows-x64.zip"
           if (Test-Path $zipName) { Remove-Item $zipName -Force }
           Compress-Archive -Path "$rel/*" -DestinationPath $zipName -Force
@@ -56,7 +56,7 @@ jobs:
           Write-Host "ZIP_BYTES=$((Get-Item $zipName).Length)"
           Set-Content -Path "windows-zip-md5.txt" -Value "$hash  $zipName" -Encoding ASCII
 
-      - name: Upload Windows 绿色包 zip artifact
+      - name: Upload Windows zip artifact
         uses: actions/upload-artifact@v4
         with:
           name: BiTing-0.1.0-m4b-windows-x64

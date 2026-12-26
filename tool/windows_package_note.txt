@@ -3,7 +3,7 @@ BiTing 阶段 4b Windows 体验包（media_kit / libmpv 播放内核）
 
 【运行方法】
 1. 必须先把整个 zip 完整解压到一个文件夹，切勿只单独把 biting.exe 拷出来双击。
-2. 双击解压目录内的 biting.exe 启动。
+2. 双击解压目录内的 biting.exe 启动（本说明文件已随包保存为同目录下的 README.txt）。
    - 若出现 Windows SmartScreen「Windows 已保护你的电脑」提示：这是个人测试包未购买代码签名证书的正常提示，点击「更多信息」->「仍要运行」即可（代码签名在阶段 7 处理）。
    - 应用内顶部标题为 BiTing · 阶段 4b（认准这行字确认是新包）。
 
