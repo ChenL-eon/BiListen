@@ -1,0 +1,406 @@
+# API.md — BiTing B 站接口与协议说明
+
+> **权威来源**：BiliPod 开源参考实现（`https://github.com/ChenL-eon/BiliPod`，包 `com.bilipod.app`）+ **2026-12-26 在本机真实接口实测**。
+> 规则：字段、参数、响应结构只能以本文件或用户提供的抓包为准，**禁止编造接口或字段**；新增接口先在本文件登记再写代码。
+> 本文所有结论均区分「已实测」与「待登录态验证」，不得把待验证项当已知事实写死。
+
+---
+
+## 0. 全局约定
+
+### 0.1 域名与 BaseURL
+
+| 用途 | BaseURL | 说明 |
+|---|---|---|
+| 主站 API | `https://api.bilibili.com` | 搜索、详情、取流、nav、历史、收藏夹 |
+| 登录服务 | `https://passport.bilibili.com` | 扫码生成/轮询 |
+| 网页首页 | `https://www.bilibili.com/` | 启动预热，拿 `buvid3`/`b_nut` Set-Cookie |
+
+### 0.2 请求头（双 UA 规则，已实测）
+
+| Header | 普通接口请求 | 音频流 CDN 请求（playurl 返回的直链） |
+|---|---|---|
+| `User-Agent` | **移动端浏览器 UA**（下值 `UA`） | **桌面 Chrome UA**（下值 `MEDIA_UA`），不可混用 |
+| `Referer` | `https://www.bilibili.com/` | `https://www.bilibili.com/` |
+| `Origin` | **仅当请求 host 为 `api.bilibili.com` 时**带 `https://www.bilibili.com`；**`passport.bilibili.com` 禁止带 Origin**（会被判异常来源） | `https://www.bilibili.com` |
+| `Accept` | `application/json, text/plain, */*` | 不设或 `*/*` |
+| `Accept-Language` | `zh-CN,zh;q=0.9` | 不设 |
+| `Cookie` | Cookie 拦截器按域名自动下发 | 至少带 `SESSDATA=<值>`（已登录时） |
+
+常量值（与 BiliPod `Constants.kt` 一致）：
+
+```text
+UA        = Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36
+MEDIA_UA  = Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36
+REFERER   = https://www.bilibili.com/
+ORIGIN    = https://www.bilibili.com
+```
+
+**为什么音频流必须用桌面 UA（BiliPod 2026-11 实测 + 本项目 2026-12-26 复现）**：
+`playurl` 请求固定 `platform=pc`，CDN 会校验 UA 与 `platform` 一致。2026-12-26 实测同一未登录音频直链带 Range `bytes=0-0`：
+- `MEDIA_UA` + `Referer` + `Origin` → **HTTP 206**
+- 移动端 `UA` + `Referer` → **HTTP 403**
+
+### 0.3 Cookie 管理（Dart/dio 必读，最容易踩坑）
+
+**`dio` 默认没有 CookieJar，不会像 OkHttp 一样自动保存/下发 Set-Cookie。** 必须自写 `CookieManagerInterceptor`：
+
+1. **收集**：每次响应从 header `set-cookie`（多值列表）解析所有 Cookie（name、value、domain、path、expires、secure、hostOnly），写入内存表，key 为 `domain|name`，并触发加密持久化（后续回调去抖，不能每收一条就写一次盘）。
+2. **下发**：每次请求按 `match` 规则筛选后放入 `Cookie` header：
+   - `secure == true` 只允许 `https`；
+   - `hostOnly == true` 要求 `host == domain`；否则允许 `host == domain` 或 `host.endsWith('.$domain')`（B 站 Cookie 的 path 基本都是 `/`，不做 path 前缀判断）；
+   - 只删除「有明确过期时间且 `expires < now`」的 Cookie——**没有 Expires 的会话 Cookie 绝不能当作过期删掉**。
+3. **手动写入（如 buvid4、Cookie 迁移）**：手动补写 Cookie 时必须显式给过期时间（BiliPod 给 1 年；否则序列化落盘再读回会被当成会话过期丢失），domain 为 `bilibili.com`。
+4. **登录态判断**：本地存在非空 `SESSDATA` 且未过期视为「可能有登录态」，最终以 `nav` 接口返回的 `data.isLogin` 为准。服务端判失效时 `nav` 会返回 `code=-101` 或 `data.isLogin=false`。
+5. **持久化安全**：使用 `flutter_secure_storage` 存密文（阶段 2 在任务包允许后引入），**禁止明文 Cookie 写入普通 prefs 或日志**；日志只允许打印 Cookie 名字和是否存在，绝不打印 value（含 `SESSDATA`、`bili_jct`）。
+6. **扫码/登录关键 Cookie 名**：`SESSDATA`、`bili_jct`、`DedeUserID`、`DedeUserID__ckMd5`、`sid`。设备指纹 Cookie：`buvid3`、`b_nut`、`buvid4`。
+
+### 0.4 `buvid3` 设备指纹铁律（BiliPod 2026-11 实测结论，直接决定能否过 CDN）
+
+1. **首次启动（本地无 `buvid3` 时）**：先 `GET https://www.bilibili.com/`（带默认移动端 UA + Referer）触发服务端 `Set-Cookie` 下发真正的 `buvid3` 和 `b_nut`，由 Cookie 拦截器接住。
+2. **已有 `buvid3` 时绝不再刷首页**：首页的 Set-Cookie 会覆盖成新 `buvid3`，设备指纹一变，之前登录的 `SESSDATA` 可能被服务端判失效。只有缺 `buvid4` 时用 `spi` 接口单独补 `b_4` 为 `buvid4`。
+3. **严禁手动把 `spi` 的 `b_3` 当 `buvid3` 使用**：BiliPod 实测这种自拼的 `buvid3` 属于「未激活设备指纹」，会导致 `playurl` 直链中 `buvid` 参数为空 → CDN 一律 403，搜索返回风控包。
+4. **登录成功后检查一次设备指纹**：若仍缺 `buvid3` 才执行第 1 步预热；缺 `buvid4` 则补 `spi`。
+
+### 0.5 统一响应体与错误码
+
+所有 JSON 接口结构：`{ "code": int, "message"|"msg": string, "data": object|null }`，**业务成功看 `code == 0`，不是 HTTP 200**（部分风控返回 HTTP 412 纯文本/HTML，dio 需按非 200 也读 body 并映射异常，不能直接把 HTML 当 JSON 解析崩溃）。
+
+| code | 含义与处理 |
+|---|---|
+| `0` | 成功（注意搜索仍可能 `code=0` 但带 `v_voucher` 风控包，见 2.1） |
+| `-101` | 未登录 / 账号未登录（`nav` 未登录时也返回 -101，但 `data.wbi_img` 仍可用！） |
+| `-111` | csrf 校验失败（写接口需带 `bili_jct` 作 `csrf`） |
+| `-352` / `-403`（含 `/wbi/` 接口） | 风控校验失败 / 权限或签名密钥过期 → 强制刷新 WBI key 后**最多重试 1 次**，仍失败返回错误给 UI |
+| `-400` | 请求参数错误 |
+| `-404` | 稿件不存在或已删除 |
+| `-412`（或 HTTP 412） | 请求被风控/防盗链拦截 → 提示稍后重试，禁止立即循环重试 |
+| `-1200` | 搜索请求被降级过滤（如 `search_type` 传了非法值，见 2.2） |
+| 应用内自定义 `-1001` | 搜索命中风控包（`data.v_voucher` 非空且去 buvid3 重试后仍是） |
+
+请求超时建议：connect 15s、receive 30s（与 BiliPod OkHttp 一致）。
+
+### 0.6 WBI 签名（核心，有测试向量）
+
+来源：BiliPod `WbiSigner.kt`、`WbiKeyStore.kt`、`WbiSignInterceptor.kt`（2026-12-26 实测通过）。
+
+**哪些请求需要签名**：
+- 仅 `host == "api.bilibili.com"` 且路径包含 `/wbi/`（本文件用到的 `/x/web-interface/wbi/view`、`/x/player/wbi/playurl`、`/x/web-interface/wbi/search/type` 均在其中）。
+- 已带 `w_rid` 的请求不重复签名；`nav`、扫码、`spi` 路径不含 `/wbi/`，**不签名**。
+- POST 表单接口（v0.1 基本不用，登录只走扫码 GET）按 query 参数签名规则不适用，v0.1 不实现写接口。
+
+**密钥获取与缓存（`WbiKeyStore`）**：
+- 来源 `GET https://api.bilibili.com/x/web-interface/nav`。
+- 注意：**未登录时 `nav` 返回 `code=-101`、`isLogin=false`，但 `data.wbi_img` 完全有效**，所以取 key 不能要求 `code==0`，只要 `data.wbi_img.img_url` 与 `sub_url` 非空即可。
+- 从 `img_url` / `sub_url` 的 URL 最后一段去掉 `.png` 等后缀，得到 `imgKey` / `subKey`（各 32 位）。
+- 内存缓存 12 小时；接口返回 `-403` / `-352` 时调用 `invalidate()` 强制重取 key 并重试 1 次；并发请求共享同一次取 key Future（防并发打爆 nav）。
+
+**签名算法步骤**：
+
+1. 混排索引表（64 个数，写死常量）：
+   ```text
+   [46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,
+    33,9,42,19,29,28,14,39,12,38,41,13,37,48,7,16,24,55,40,
+    61,26,17,0,1,60,51,30,4,22,25,54,21,56,59,6,63,57,62,11,
+    36,20,34,44,52]
+   ```
+2. `mixinKey`：把 `imgKey + subKey` 按上面索引取字符，取前 **32** 个字符。
+3. 参数处理：
+   - 丢弃 value 为 `null` 的参数；key 转字符串，value 转字符串（如 int 直接转十进制字符串）；
+   - 对每个**参数的 value** 删除正则 `[!'()*]` 匹配的字符（`! ' ( ) *`；key 不删，不做递归）；
+   - 加入 `wts` = 当前 Unix 秒级时间戳字符串（可注入参数便于测试）。
+4. 按 key **升序**排序（按字符串码元字典序），拼成 `k1=v1&k2=v2...`。
+5. 键与值都按 **Kotlin `URLEncoder.encode(s, "UTF-8").replace("+", "%20")`** 编码（见下方 Dart 等价写法）。
+6. `w_rid` = 小写十六进制 `md5(query + mixinKey)`。
+7. 最终发给接口的参数 = 清洗后参数 + `wts` + `w_rid`。
+
+**Dart 编码精确写法（与 Kotlin URLEncoder 对齐）**：
+
+Dart 的 `Uri.encodeComponent(s)` 保留 `!'()*-._~` 而 Kotlin URLEncoder 对 `~` 编码为 `%7E`。业务值的 `!'()*` 已在上一步删除，因此等价写法为：
+
+```dart
+String wbiEncode(String value) =>
+    Uri.encodeComponent(value).replaceAll('~', '%7E');
+```
+
+（特征：空格是 `%20` 不是 `+`；中文为 UTF-8 大写百分号编码；`&`、`+`、`/` 编码为 `%26`、`%2B`、`%2F`。）
+
+**测试向量（必须用它们写单测，全部已实算验证）**：
+
+公共输入：
+- `imgKey = "7cd084941338484aae1ad9425b84077c"`
+- `subKey = "4932caff0ff746eab6f01bf08b70ac45"`
+- 期望 `mixinKey = "ea1db124af3c7062474693fa704f4ff8"`
+
+| 用例 | 输入参数（Map） | `wts` | 期望 `query`（不含 `w_rid`） | 期望 `w_rid` |
+|---|---|---|---|---|
+| V0 最简 | `{'mid': '2'}` | `1766736000` | `mid=2&wts=1766736000` | `a4b9c659abd413b4aa29789aaa7b404a` |
+| V1 含 null 丢弃与 key 排序 | `{'bvid': 'BV1xx411c7mD', 'cid': '12345678', 'fnval': '16', 'platform': 'pc', 'null_param': null}` | `1766736000` | `bvid=BV1xx411c7mD&cid=12345678&fnval=16&platform=pc&wts=1766736000` | `4670ddb3614b13ab2feff9634cc746a5` |
+| V2 特殊字符剔除与编码 | `{'keyword': "a!b'c(d)*~ 中文 &+/", 'search_type': 'video', 'page': '1'}` | `1766736000` | `keyword=abcd%7E%20%E4%B8%AD%E6%96%87%20%26%2B%2F&page=1&search_type=video&wts=1766736000` | `93364901245fea63b9dca2a3cbe6981c` |
+
+（V2 的 `keyword` 清洗后为 `abcd~ 中文 &+/`。）
+
+---
+
+## 1. 设备指纹与登录（passport）
+
+### 1.1 网页首页预热（拿 buvid3）
+
+- **URL**：`GET https://www.bilibili.com/`
+- **签名**：否
+- **用途**：获取 `Set-Cookie` 中的 `buvid3`、`b_nut`（非 JSON，200 HTML 忽略 body 只收 Cookie）。
+- **约束**：仅在本地无 `buvid3` 时调用一次，见 0.4 铁律。
+
+### 1.2 设备指纹 SPI（补 buvid4）
+
+- **URL**：`GET https://api.bilibili.com/x/frontend/finger/spi`
+- **参数**：无 | **签名**：否
+- **响应 `data`**：`b_3`（string）、`b_4`（string）。
+- **用途**：只取 `b_4` 补 `buvid4`；**禁止把 `b_3` 直接当 `buvid3` 写库**（见 0.4）。
+
+### 1.3 导航信息（登录态 + WBI 密钥 + 用户昵称头像）
+
+- **URL**：`GET https://api.bilibili.com/x/web-interface/nav`
+- **参数**：无 | **签名**：否（路径不含 `/wbi/`）
+- **响应 `data`**（字段参考 `NavData`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `isLogin` | bool | 是否登录（判断登录态以此为准） |
+| `uname` | string? | 昵称（未登录可能无） |
+| `mid` | int? | 用户 UID（`mid` 在 Dart 里用 `int`，防 32 位溢出） |
+| `face` | string? | 头像 URL（可能 `http://` 或 `//` 开头，按第 6 节规范化） |
+| `wbi_img` | object | `img_url`（string）、`sub_url`（string） |
+
+- **注意**：未登录 HTTP 200、JSON `code=-101`、`data.isLogin=false`，`data.wbi_img` 有效。
+- **Fixture**：`test/fixtures/nav.json`。
+
+### 1.4 扫码登录：生成二维码
+
+- **URL**：`GET https://passport.bilibili.com/x/passport-login/web/qrcode/generate`
+- **签名**：否 | **不要带 `Origin`**
+- **响应 `data`**（`QrGenerateData`）：`url`（string，用 `qr_flutter` 渲染成二维码的内容）、`qrcode_key`（string，轮询凭据）。
+- 二维码有效期约 **180 秒**，超时停止轮询并提示刷新二维码。
+- **Fixture**：`test/fixtures/qr_generate.json`。
+
+### 1.5 扫码登录：轮询状态
+
+- **URL**：`GET https://passport.bilibili.com/x/passport-login/web/qrcode/poll`
+- **参数**：`qrcode_key`（string） | **签名**：否 | **不要带 `Origin`**
+- **响应**：外层 `code == 0` 时，扫码状态看 **`data.code`**（不是外层 code！），`data.message` 为提示文案（`QrPollData`）：
+
+| `data.code` | 状态 | UI 处理 |
+|---|---|---|
+| `0` | 登录成功 | **该次响应的 `Set-Cookie` 头里已下发 `SESSDATA` 等 Cookie**，Cookie 拦截器自动落库；**不要再请求 `data.url`**；随后执行「无 buvid3 则首页预热 + 补 buvid4 + 调 nav 校验」 |
+| `86101` | 未扫码（Waiting） | 继续轮询 |
+| `86090` | 已扫码待确认（Scanning） | 显示“已扫码，请在手机上确认” |
+| `86038` | 二维码已过期（Expired） | 停止轮询，提示点击刷新 |
+| 其他 | 未知异常 | 停止或提示 `data.message` |
+
+- **节奏铁律**：间隔 **2000ms** 串行轮询（上一次响应回来再算下一次定时，不并发轮询）；总时长上限 **180s**；页面关闭/切走时取消轮询 Timer/Future（防孤儿轮询）。
+
+### 1.6 退出登录
+
+- v0.1 只做**本地登出**：清除内存与加密存储中的所有 Cookie、停止播放器，不调 B 站服务端 logout。
+
+---
+
+## 2. 搜索
+
+### 2.1 稿件视频搜索（唯一内容搜索入口）
+
+> **重要事实**：B 站音频区（au 号）接口已于 **2026-11-15 停运**（BiliPod `PlayUrlRepository` 注释明确记录）。**不存在独立的“音频搜索”或 au 号详情接口**，音乐内容全部以「稿件（视频）」形式存在，播放其音频流。UI 不要设计 au 号入口。
+
+- **URL**：`GET https://api.bilibili.com/x/web-interface/wbi/search/type`
+- **WBI 签名**：是
+- **参数**：
+
+| 参数 | 类型 | 值 |
+|---|---|---|
+| `keyword` | string | 搜索词（原样传入，签名时会自动清洗特殊字符；提交 HTTP 时参数同样走 `wbiEncode` 编码后的 query） |
+| `search_type` | string | `video`（搜视频）或 `bili_user`（搜 UP 主，见 2.2） |
+| `page` | int/string | 页码，从 `1` 开始 |
+
+- **不传 `page_size`**：BiliPod 实测不传，B 站默认每页 20 条；分页是否还有下一页：`data.numPages > page || result.length >= 20`。
+- **响应 `data`**（`SearchData` / `SearchItem`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `result` | list | 结果列表，可能为 null |
+| `numPages` | int? | 总页数（可能缺省为 0） |
+| `page` | int? | 当前页 |
+| `v_voucher` | string? | **风控包标志**：非空表示命中风控（此时通常没有 `result`） |
+| `result[].bvid` | string | 稿件 BV 号 |
+| `result[].title` | string | 标题，**含 `<em class="keyword">` HTML 高亮标签**，需去标签并反转义常见实体（`&quot;`→`"`、`&amp;`→`&`、`&lt;`→`<`、`&gt;`→`>`） |
+| `result[].pic` | string? | 封面 URL，可能以 `//` 开头（补 `https:`） |
+| `result[].duration` | string? | 时长字符串 `"mm:ss"` 或 `"hh:mm:ss"`，需自行解析成秒；解析失败按 `0` 处理（`0` 表示未知，不据此过滤） |
+| `result[].author` | string? | UP 主昵称 |
+| `result[].play` | int? | 播放量 |
+
+- **重要：协议层不做内容过滤**。BiliPod 在 `ContentRepository.search` 里做了「小于 10 分钟过滤」与分类过滤，那是它的播客业务规则。**BiTing 的协议层原样返回全部解析结果，不做时长过滤、不做分区/标题过滤**；过滤如需要应由上层业务显式开关控制，默认全部放行。
+- **风控包处理流程（必须按此实现）**：
+  1. 若响应 `code == 0` 且 `data.v_voucher != null` → 等待 **600ms**，本次请求**临时不携带 `buvid3`**（其他 Cookie 照常携带）重试**一次**；
+  2. 重试后仍带 `v_voucher` → 返回业务错误「搜索被风控，请稍后再试」（可映射自定义码 `-1001`），**禁止继续重试**；
+  3. 若 `code == 0` 且没有 `v_voucher`，即使 `result` 为空/null，也视为**正常的空结果**（不能当成风控）。
+
+- **Fixture**：`test/fixtures/search.json`。
+
+### 2.2 UP 主搜索（同一接口，作为搜索页第二 Tab）
+
+- **URL / 签名**：同 2.1，`search_type` 必须传字符串 **`bili_user`**。
+- **实测铁律**：BiliPod 实测 `bilibili_user` / `user` / `all` 都会被降级为 `code=-1200`（被降级过滤的请求），**只能传 `bili_user`**。
+- **响应 `data`**：`result`（list），元素字段（`UserSearchItem`）：`mid`（int）、`uname`（string）、`upic`（string，头像，补 https）、`usign`（string，签名）、`fans`（int）、`videos`（int）；风控同样看 `v_voucher`。
+- 选中 UP 主后进入详情场景：见 4.3 按 UP 主投稿列表拉取其稿件（v0.1 可选，若不做 UP 主主页则第二 Tab 可后置到 v0.2——**见第 8 节待产品确认项**）。
+
+---
+
+## 3. 详情与选集
+
+### 3.1 稿件详情（含分 P / 合集 / 付费标记）
+
+- **URL**：`GET https://api.bilibili.com/x/web-interface/wbi/view`
+- **WBI 签名**：是
+- **参数**：`bvid`（string，必填）
+- **响应 `data`**（`VideoViewData`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `bvid` | string | BV 号 |
+| `aid` | int | AV 号 |
+| `title` | string | 标题 |
+| `pic` | string | 封面 |
+| `desc` | string | 简介 |
+| `duration` | int | 总时长（秒，int） |
+| `owner` | object | `mid`（int）、`name`（string）、`face`（string） |
+| `pages` | list | 分 P 列表：`cid`（int）、`page`（int，从 1 开始）、`part`（string，分 P 标题）、`duration`（int 秒） |
+| `ugc_season` | object? | 合集信息：`sections[].episodes[]`（`bvid` string、`cid` int、`title` string、`arc`{`title`,`pic`,`duration`}）。无合集时不返回 |
+| `rights` | object? | 付费/权限标记：`pay`（int，1=整稿付费）、`arc_pay`（int，1=单稿付费）、`ugc_pay`（int，1=充电专属）、`ugc_pay_preview`（int） |
+| `stat` | object? | `like`（int）等，浏览无需用 |
+
+- **选集生成规则（沿用 BiliPod）**：
+  - 若 `ugc_season` 的 `sections` 展开后有有效剧集（`bvid` 非空且 `cid > 0`）：使用合集剧集列表，标记 `isSeason = true`（跨稿件合集里每集有自己的 `bvid` + `cid`，UI 标“合集”）；
+  - 否则使用 `pages` 列表：`bvid` 用详情 `bvid`（兜底入参 `bvid`），`cid` 用 `pages[i].cid`，标题用 `part`（空则用详情 `title`），标记 `isSeason = false`（UI 标“分 P”）；
+  - 若两者都为空，兜底单集 `{bvid, cid: data.pages?.first?.cid ?? 0, title}`。
+- **付费内容处理（合规红线）**：`rights.pay == 1 || rights.arc_pay == 1 || rights.ugc_pay == 1` 时，UI 标记「付费/充电专属」，**不提供绕过播放逻辑**；实际能否播放完全由当前登录账号的 `playurl` 权限决定。
+- **补 `cid` 规则**：搜索接口返回的条目 `cid` 未知（为 null）。首次播放该 `bvid` 前先调一次详情拿 `cid`（默认取第一集 `cid`，单集选播除外），结果按 `bvid` 缓存在内存中复用，**禁止每次切歌/续播都重复请求 view**。
+- **Fixture**：`test/fixtures/view.json`。
+
+---
+
+## 4. 取流与音频 CDN（播放核心）
+
+### 4.1 获取 DASH 播放地址（playurl）
+
+- **URL**：`GET https://api.bilibili.com/x/player/wbi/playurl`
+- **WBI 签名**：是
+- **请求参数（BiliPod 基线参数，已实测）**：
+
+| 参数 | 值 | 说明 |
+|---|---|---|
+| `bvid` | string | 稿件 BV |
+| `cid` | string/int | 分 P 的 cid（必填，不能传 0，先用 3.1 补全） |
+| `fnval` | `16` | 只要 DASH，不要 FLV |
+| `fnver` | `0` | 固定 |
+| `fourk` | `1` | 固定（与音频关系不大） |
+| `platform` | `pc` | 固定。**因为用 `pc`，CDN 必须配桌面 `MEDIA_UA`（见 0.2）** |
+
+- 基线参数**不传 `qn`**（与 BiliPod `BiliApiService.playUrl` 一致）。`qn` 或额外 `fnval` 位对 FLAC/Hi-Res 获取的影响列入**第 8 节待登录态验证项**，未经验证不要写死假设。
+
+- **响应 `data`**（`PlayUrlData` / `DashAudio`）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `timelength` | int? | 总时长（毫秒） |
+| `dash` | object? | DASH 信息；部分老稿件可能只有 `durl` |
+| `dash.duration` | int? | 时长 |
+| `dash.audio` | list? | 音频流数组（可能多个码率档位） |
+| `dash.audio[].id` | int | **档位标识**（实测见下表） |
+| `dash.audio[].base_url` / `baseUrl` | string | 音频直链（注意两种命名都要兼容解析！BiliPod 用 alternate 同时兼容） |
+| `dash.audio[].bandwidth` | int | 带宽/码率（bps） |
+| `dash.audio[].mime_type` | string? | 如 `audio/mp4` |
+| `dash.audio[].codecid` | int? | 编码 id（本实现不强依赖，异常解码失败再处理） |
+| `durl` | list? | 非 DASH 兜底：`url`（或 `base_url`）、`length`（毫秒）；只有无可用 `dash.audio` 时兜底取第一项 |
+
+- **2026-12-26 实测响应（未登录，某音乐稿件）**：`dash.audio` 共 3 项：
+
+| 实测 `id` | 实测 `bandwidth`（约） | 对应档位含义 | `mime_type` |
+|---|---|---|---|
+| `30216` | `51791`（≈52 kbps） | 64K 流畅档 | `audio/mp4` |
+| `30232` | `93932`（≈94 kbps） | 132K 标准档 | `audio/mp4` |
+| `30280` | `181055`（≈181 kbps） | 192K 较高档 | `audio/mp4` |
+
+  说明：`bandwidth` 随具体稿件编码浮动，**不能拿 bandwidth 精确数值判断档位**；选择音质时优先按 `id` 匹配目标档，目标档不存在时按 `bandwidth` 排序取满足要求的最大值（`auto` 取 `bandwidth` 最大）。FLAC 与 Hi-Res 的 `id` 未在本次未登录响应中出现，**需在阶段 2 用登录 Cookie 实测后再补入映射表**（见第 8 节），禁止凭记忆写死未验证的 id。
+- 若 `dash.audio` 为空且 `durl` 非空，使用 `durl[0].url` 兜底；两者都无 → 抛出「未取到可播放音频地址」（提示登录或稿件无权限/不存在）。
+- **Fixture**：`test/fixtures/playurl.json`。
+
+### 4.2 音频流请求与播放规则（实现层必读）
+
+1. **请求头**：必须用 0.2 表的「音频流 CDN 请求」列：`MEDIA_UA`（桌面 UA）+ `Referer` + `Origin` + 已登录时的 `Cookie: SESSDATA=...`。Android 传给 `just_audio` 的 `AudioSource.http(..., headers: ...)`，Windows 传给 `media_kit` 的 `Media(url, httpHeaders: ...)`。不带的后果实测为 **HTTP 403**。
+2. **直链时效**：`base_url` 携带时效 token（BiliPod 注释约 2 小时），**只允许内存缓存并记录 `expiresAt`（带至少 5 分钟安全余量），禁止把直链当永久地址存进数据库**。
+3. **过期与 403/410 恢复**：播放中或起播时出现 HTTP 403 / 410 或链接临近过期 → 重新请求一次 `playurl`（若是 `-403`/`-352` 则同时刷新 WBI key）拿到新直链，**从上次播放进度 `position` 继续播放**（无缝续播），而不是从头重播。
+4. **请求频率控制**：
+   - 短时间高频请求 `playurl` 会触发 `-352`/`-412` 风控；
+   - **预取下一首最多只预取紧邻的 1 首**，且只在当前首开始稳定播放后延迟预取；预取失败静默放弃，不在后台循环重试；
+   - 预取仅作缓存当前 `StreamInfo`，真正出错仍走第 3 条的实时重解析。
+5. **失败跳下一首**：非网络抖动的硬错误（如付费无权 `-404`、无权限）不要死循环重试同一首，记录错误并尝试队列下一首。
+
+---
+
+## 5. 收藏与历史（v0.1 以本地存储为主）
+
+- **产品约定（对应 PRD）**：BiTing v0.1 的「收藏/取消收藏、本地历史记录」是**应用本地功能**（用本地数据库存储 `bvid`/`cid`/标题/封面/UP主/时长/收藏或播放时间），**不调用 B 站写收藏接口**，因此不需要 `csrf`，也避免写操作触发风控。与 BiliPod 本地 Room `FavoriteDao`/`PlayHistoryDao` 的做法一致。
+- **可选：只读同步用户自己的 B 站收藏夹 / 历史（若纳入 v0.1 再实现，接口已登记如下）**：
+
+### 5.1 用户创建的收藏夹列表（只读，需登录）
+
+- `GET https://api.bilibili.com/x/v3/fav/folder/created/list-all`
+- 参数：`up_mid`（int，用户 mid） | **签名**：否（路径不含 `/wbi/`） | **需登录 Cookie**
+- 响应 `data.list`：`id`（int，**收藏夹 media_id**，注意叫 `id` 不是 `fid`）、`fid`（int）、`title`（string）、`media_count`（int）、`mid`（int）。
+
+### 5.2 收藏夹内容（只读，需登录）
+
+- `GET https://api.bilibili.com/x/v3/fav/resource/list`
+- 参数：`media_id`（int，传上一接口的 `id`）、`pn`（int，默认 1）、`ps`（int，默认 20）、`platform`（`web`） | **签名**：否 | **需登录 Cookie**
+- 响应 `data`：`medias`（list，可能 null）、`has_more`（bool，是否还有下一页）。
+- `medias[]`：`id`（int）、`bvid`（string?）、`title`（string?）、`cover`（string?，不是 pic）、`duration`（int 秒）、`type`（int，**2 表示视频稿件**，过滤非 `2`）、`upper`（object，`name` string）。
+
+### 5.3 B 站云端播放历史（只读，需登录）
+
+- `GET https://api.bilibili.com/x/web-interface/history/cursor`
+- 参数：`max`（int，首次 0）、`view_at`（int，首次 0）、`business`（string，默认空串） | **签名**：否 | **需登录 Cookie**
+- 响应 `data`：`list`（list，可能 null）、`cursor`（object：`max` int、`view_at` int，**`cursor.max == 0` 表示没有下一页**，下一页传 `max = cursor.max`、`view_at = cursor.view_at`）。
+- `list[]`：`title`、`cover`、`duration`（int 秒）、`author_name`、`view_at`（int 秒级时间戳）、`history`（object：`bvid`、`cid` int、`oid` int、`business` string）。
+
+---
+
+## 6. 图片 URL 处理（实测）
+
+- 接口返回的 `pic` / `face` / `cover` / `upic` 常见两类非标准形式：
+  - 协议相对：`//i1.hdslb.com/bfs/...` → 转为 `https://i1.hdslb.com/bfs/...`（补 `https:`）；
+  - 明文 http：`http://i1.hdslb.com/...` → 替换为 `https://i1.hdslb.com/...`。
+- **防盗链实测（2026-12-26）**：`hdslb.com` 封面图带或不带 `Referer` 均返回 `200 image/jpeg`。因此图片加载只需规范化 `https:`，**不需要特殊 Referer 拦截器**；如后续个别 CDN 域名 403 再加 `Referer`。
+- **注意**：B 站 CDN 域名加入 Flutter 图片磁盘缓存时，URL 带 `http://` 会被 ATS/网络安全配置拦截，统一在入口处规范化成 `https://`。
+
+---
+
+## 7. 单测 fixture 清单（已入库 `test/fixtures/`，均为 2026-12-26 真实响应精简脱敏）
+
+| fixture 文件 | 对应接口 | 内容与脱敏说明 |
+|---|---|---|
+| `test/fixtures/nav.json` | `x/web-interface/nav`（未登录） | `code=-101`、`isLogin=false`，含真实可用的 `wbi_img`（WBI key 为公开参数，保留原值供单测解析出 0.6 的两个 key） |
+| `test/fixtures/qr_generate.json` | `x/passport-login/web/qrcode/generate` | 真实 `code`、`data.url`、`data.qrcode_key`（未扫码的一次性 key，早已过期，非凭证） |
+| `test/fixtures/search.json` | `x/web-interface/wbi/search/type`（`search_type=video`） | `code=0`、`numPages`、`result` 前 3 条；标题/UP主已替换为 `<脱敏标题>`/`<脱敏UP主>`，字段名与类型为真实返回 |
+| `test/fixtures/view.json` | `x/web-interface/wbi/view` | `code=0`，含 `bvid`、`aid`、`pic`、`rights` 全部真实布尔位字段、`owner`、`pages` 前 3 项；标题/简介/UP主脱敏 |
+| `test/fixtures/playurl.json` | `x/player/wbi/playurl` | 未登录真实 3 个音频流（id `30216`/`30232`/`30280`，真实 `bandwidth`/`mime_type`/`codecid`），`base_url` 已脱敏为占位地址（避免写入真实时效直链） |
+
+协议层单测要求：
+- 用 fixture 文件（`rootBundle` 或 `File` 读取，纯 Dart 测试用 `dart:io File`）做 JSON 反序列化测试；
+- WBI 签名测试不依赖网络，直接断言 0.6 三组 `w_rid` 和 `mixinKey`；
+- 网络行为测试用 `dio` 的自定义 `HttpClientAdapter` 注入假响应，验证：WBI 拦截器只对 `/wbi/` 生效、`nav` 返回 -101 时仍提取到 key、Cookie 会话不过期删除、`v_voucher` 触发「去 buvid3 重试一次」逻辑。
+
+---
+
+## 8. 待验证 / 待产品确认项（不得臆造）
+
+1. **FLAC / Hi-Res 音质参数与 id 映射【待登录态实测】**：需一个已登录账号的 Cookie，在阶段 2 联调时确认：`playurl` 基线参数下 `dash.audio` 是否会返回 FLAC/Hi-Res 项及其 `id`，是否必须传 `qn` 或附加 `fnval` 位（如 `4048` 等候选值——**仅是候选假设，必须实测验证后才能写入正式映射**）。验证前 `AudioQuality.flac / hiRes` 若匹配不到 `dash.audio` 中对应项，一律降级到当前可用最高 `bandwidth`。
+2. **搜索第二 Tab 范围【待用户确认】**：音频搜索接口已停运，搜索只能提供「视频稿件 / UP 主」两类；PRD 当前写为 `视频 / UP主`（UP 主主页投稿列表接口 `x/space/wbi/arc/search` 在 BiliPod 有实现但本文未展开，若 v0.1 保留 UP 主 Tab，点进 UP 主是否做投稿列表页需在阶段 6 前确认）。

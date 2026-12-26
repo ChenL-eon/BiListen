@@ -1,0 +1,26 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "numPages": 50,
+    "page": 1,
+    "result": [
+      {
+        "bvid": "BV1o6k4YUEeX",
+        "title": "<脱敏标题>",
+        "pic": "//i0.hdslb.com/bfs/archive/065bd17efc475883851319c4e35f26bc521c326d.jpg",
+        "duration": "440:34",
+        "author": "<脱敏UP主>",
+        "play": 4269255
+      },
+      {
+        "bvid": "BV1SHg56DE4P",
+        "title": "<脱敏标题>",
+        "pic": "//i1.hdslb.com/bfs/archive/4f3f342f1e7e51447d07e27d1a27aa70a0e207ed.jpg",
+        "duration": "427:19",
+        "author": "<脱敏UP主>",
+        "play": 196470
+      }
+    ]
+  }
+}

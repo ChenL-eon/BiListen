@@ -1,0 +1,33 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "timelength": 250321,
+    "dash": {
+      "duration": 251,
+      "audio": [
+        {
+          "id": 30216,
+          "bandwidth": 51791,
+          "mime_type": "audio/mp4",
+          "codecid": 0,
+          "base_url": "https://upos-sz-mirror.example.bilivideo.com/redacted.m4s"
+        },
+        {
+          "id": 30232,
+          "bandwidth": 93932,
+          "mime_type": "audio/mp4",
+          "codecid": 0,
+          "base_url": "https://upos-sz-mirror.example.bilivideo.com/redacted.m4s"
+        },
+        {
+          "id": 30280,
+          "bandwidth": 181055,
+          "mime_type": "audio/mp4",
+          "codecid": 0,
+          "base_url": "https://upos-sz-mirror.example.bilivideo.com/redacted.m4s"
+        }
+      ]
+    }
+  }
+}

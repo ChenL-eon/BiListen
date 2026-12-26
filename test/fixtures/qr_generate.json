@@ -1,0 +1,8 @@
+{
+  "code": 0,
+  "message": "OK",
+  "data": {
+    "url": "https://account.bilibili.com/h5/account-h5/auth/scan-web?navhide=1&callback=close&qrcode_key=d2d1b03199b7321a58712327f6ca4293&from=",
+    "qrcode_key": "d2d1b03199b7321a58712327f6ca4293"
+  }
+}
