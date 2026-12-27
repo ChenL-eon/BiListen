@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_info.dart';
 import '../../core/theme/tokens.dart';
 import '../../data/settings/app_settings.dart';
+import '../../desktop/desktop_shell_providers.dart';
 import '../../player/playback_providers.dart';
 import '../../widgets/aurora_backdrop.dart';
 import 'settings_providers.dart';
@@ -19,6 +22,7 @@ class SettingsPage extends ConsumerWidget {
     final settings =
         ref.watch(appSettingsControllerProvider).asData?.value ??
         const AppSettingsData();
+    final desktopPrefs = ref.watch(desktopBehaviorPrefsProvider);
 
     return Scaffold(
       backgroundColor: AppTokens.canvasBg,
@@ -224,6 +228,71 @@ class SettingsPage extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  if (Platform.isWindows) ...[
+                    const SizedBox(height: AppTokens.spaceLg),
+                    const _SectionHeader('桌面行为（Windows）'),
+                    _WhiteCard(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppTokens.spaceXs,
+                      ),
+                      child: Column(
+                        children: [
+                          SwitchListTile(
+                            key: const Key('settings_close_to_tray_switch'),
+                            title: const Text('关闭按钮最小化到托盘'),
+                            subtitle: const Text(
+                              '点击右上角 × 隐藏到系统托盘继续运行；在托盘右键菜单选择「退出 BiTing」可彻底退出。',
+                              style: TextStyle(
+                                color: AppTokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            value: desktopPrefs.closeToTray,
+                            onChanged: (v) {
+                              ref
+                                  .read(desktopBehaviorPrefsProvider.notifier)
+                                  .setCloseToTray(v);
+                            },
+                          ),
+                          SwitchListTile(
+                            key: const Key('settings_minimize_to_tray_switch'),
+                            title: const Text('最小化到系统托盘'),
+                            subtitle: const Text(
+                              '默认关闭（点击最小化按钮缩到任务栏）。开启后点击最小化按钮直接隐藏到系统托盘。',
+                              style: TextStyle(
+                                color: AppTokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            value: desktopPrefs.minimizeToTray,
+                            onChanged: (v) {
+                              ref
+                                  .read(desktopBehaviorPrefsProvider.notifier)
+                                  .setMinimizeToTray(v);
+                            },
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              AppTokens.spaceMd,
+                              0,
+                              AppTokens.spaceMd,
+                              AppTokens.spaceMd,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '全局快捷键：键盘媒体键（播放/暂停、上一首、下一首），备用组合 Ctrl+Alt+P / Ctrl+Alt+← / Ctrl+Alt+→（即使媒体键被其他软件占用也可用）。',
+                                style: TextStyle(
+                                  color: AppTokens.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

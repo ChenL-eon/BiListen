@@ -48,24 +48,43 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
    - 注意：CI runner 上的 Android release 使用 GitHub 云端自动生成的 debug 签名，**与本地交付包签名指纹（`bc17aba4...`）不同**，CI 的 Android artifact 仅作远程编译验证；日常装机覆盖升级请用本地交付的 APK（签名一致可保留登录态）。
 2. **`.github/workflows/windows.yml`（Build Windows，已实测云端绿灯产出绿色包）**：推送 `main`、正式发布 tag（`v*`）或手动 `workflow_dispatch` 时在 `windows-latest` 运行（纯改 `docs/**` 或 `README.md` 不会触发）：
    - `flutter build windows --release`（使用 `media_kit_libs_windows_audio` 纯音频 libmpv，CMake 自动下载校验 `libmpv-2.dll`）；
-   - 自动校验 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so` 齐全并写入「使用说明.txt」，打成完整绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`；
-   - 上传 Artifact `BiTing-0.1.0-m4b-windows-x64`（内含 `BiTing-0.1.0-m4b-windows-x64.zip` 和 `windows-zip-md5.txt` 哈希清单；在 GitHub 仓库 Actions 对应运行页底部下载，下载后先解开外层 artifact zip 取出内层包）。**必须完整解压整个 zip 到一个文件夹后双击 `biting.exe`，不能只拷出 exe 单文件运行；包内附有中文 `README.txt` 说明。**
+   - 自动校验 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so` 以及阶段 7 桌面壳新增的 `cnativeapi.dll`、`data/flutter_assets/windows/runner/resources/app_icon.ico` 齐全，把 `tool/windows_package_note.txt` 拷为包内中文说明 `README.txt`，打成完整绿色包 `BiTing-0.1.0-m7-desktop-windows-x64.zip`；
+   - 上传 Artifact `BiTing-0.1.0-m7-desktop-windows-x64`（内含上述内层 zip 和 `windows-zip-md5.txt` 哈希清单；在 GitHub 仓库 Actions 对应运行页底部下载，下载后先解开外层 artifact zip 取出内层包）。**必须完整解压整个 zip 到一个文件夹后双击 `biting.exe`，不能只拷出 exe 单文件运行（尤其不能漏掉 `cnativeapi.dll` 与 `data/`）；包内附有中文 `README.txt` 说明。**
 
 ## 当前进度
 
-阶段 1（`m1-skeleton`）、阶段 2（协议层 + 扫码登录 + 视频搜索，`m2-auth`）、阶段 3（最小可听闭环，`m3-playback`）与 **4a（完整队列管理，`m4a-queue`）均已通过用户真机验收**。当前交付 **阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译，tag `m4b-windows-playback`）**：
-
-- **4a 完整队列管理（已验收通过）**：独立队列页 `QueuePage`，支持追加到队尾、下一首播放、删除单曲（删当前首自动切补位、删唯一首停止）、手柄拖拽排序或点击跳播、清空待播；全屏右上角、迷你播放条、详情弹窗三处入口齐全。
-- **4b Windows `media_kit` 播放（当前交付）**：
-  - 引入 `media_kit: 1.2.6` + `media_kit_libs_windows_audio: 1.0.9`（纯音频包，不含 `media_kit_video`）。
-  - 架构采用「纯 Dart 引擎适配层 + 端口隔离 + 条件导入」：`MediaKitAudioEngine` 实现 `AudioEngine` 接口与上层 `BitingPlaybackService` 对接（双端共用队列、循环模式、切音质原进度续播、403 自动重解析续播、预取下一首逻辑）；原生 mpv 封装在 `RealMediaKitPlayerPort`（仅 `Platform.isWindows` 分支经条件导入实例化，懒加载 `MediaKit.ensureInitialized()`，`PlaylistMode.none` 关闭引擎层循环，`Media.httpHeaders` 透传防盗链头，`Media.start` 起始进度定位，`setVolume` 把业务 0~1 换算为 mpv 0~100，播完 120ms 去抖合并 `playing(false)` 与 `completed(true)` 避免闪暂停）。
-  - 播放内核配置 `vo: 'null'`、`osc: false`、`libass: false`（纯音频、无视频画面、无 mpv 屏幕控制条），音量合成器显示名 `BiTing`。
-  - 首页标题为 **`BiTing · 阶段 4b`**（Windows 窗口 AppBar 一眼确认新包）。
-  - Windows 绿色包由 `.github/workflows/windows.yml` 在 `windows-latest` 编译打包并交付验收（用户 Windows 无需安装任何开发环境）。
-
-队列暂存内存（App 进程内有效，杀进程重启清空；队列持久化与队列偏好归阶段 5 设置范围）。详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+- **阶段 1~5（Android）与 4a**：均已通过真机验收（阶段 5 tag `m5-library-settings`）。Android 收藏/播放历史为本地 drift SQLite 持久化（不同步 B 站），支持断点续播、默认音质与循环持久化。
+- **阶段 4b / 5 / 6 的 Windows 实机补验**：已在本机 Windows 上全部完成（`media_kit` 纯音频播放与队列、切音质原进度续播、SQLite 落盘与断点续播误差 0.00s、设置持久化、宽屏 UI 截图逐页核验均通过，详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
+- **阶段 6 UI 还原与真机验收修复**：已按用户两张参考稿完成极光渐变 + 翡翠绿主题、右露黑胶、正弦波浪进度、中央光环黑胶钮、个人中心三渐变卡与 Windows 宽屏（≥900px 左侧栏 + 全宽控制台 + 双栏播放页）适配，并完成 Android 真机「方案 A」与搜索焦点释放修复（本地 commit `4e5a6fa`，tag `m6-planA-fix`）。
+- **阶段 7（Windows 桌面壳，当前阶段）**：窗口位置/尺寸/最大化记忆与首帧恢复、点 X 进托盘（可配置）、最小化到托盘可选（默认普通最小化）、托盘右键菜单与动态「播放/暂停」文案、全局媒体键与 `Ctrl+Alt` 备用快捷键、设置页「桌面行为（Windows）」开关卡片均已实现并通过本机实机验收（详见下节）。
+- 队列暂存内存（App 进程内有效，杀进程重启清空，符合产品定义）。阶段 7 里程碑 tag：`m7-desktop-shell`（远端 CI 与 Windows 构建核验记录见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
 
 防发旧包提示：Flutter AOT 的 `libapp.so` 中文字符串按 UTF-16LE 存储、纯英文 Key 按 UTF-8 存储；解包检索特征字符串时需按对应编码核对。
+
+## Windows 桌面壳（阶段 7）
+
+代码位于 `lib/src/desktop/`，核心协调器为 `DesktopShellService`，在 `main()` `runApp` 前通过 `prepareDesktopStartup()` 完成首帧前的窗口位置/尺寸预恢复（避免先弹默认 1280×800 再跳变），非 Windows 或测试环境（`FLUTTER_TEST=true`）完全不实例化原生网关。
+
+- **窗口尺寸 / 位置 / 最大化记忆**：
+  - 正常拖动或缩放后实时更新内存中的正常 bounds（500ms 去抖落盘），即使「刚拖完立刻最大化」也不会丢失正常尺寸；
+  - 最大化/最小化时不覆盖正常 bounds；支持记忆最大化状态并在下次首帧显示后自动最大化；
+  - 最小窗口尺寸 `960×640`；若记忆坐标超出当前所有显示器工作区（如外接屏拔掉）或本地缓存损坏，自动回退居中保护。
+  - 持久化键（`shared_preferences`，Windows 路径 `%APPDATA%\com.biting.app\BiTing\shared_preferences.json`，文件内键名带 `flutter.` 前缀）：`biting.desktop.window_bounds`、`biting.desktop.window_maximized`、`biting.desktop.close_to_tray`、`biting.desktop.minimize_to_tray`。
+- **关闭与最小化行为（用户拍板值）**：
+  - **点 X（`closeToTray`，默认 `true`）**：默认隐藏进系统托盘继续播放；设置页「关闭按钮最小化到托盘」可关闭。若系统发出不可取消关闭（关机/外部直接 `WM_CLOSE`）或正在走主动退出流程，则直接清理资源并放行退出，绝不拦截成托盘驻留。
+  - **点最小化（`minimizeToTray`，默认 `false`）**：默认普通最小化缩到任务栏；设置页「最小化到系统托盘」开启后隐藏进托盘。
+- **系统托盘**：
+  - 左键单击或双击恢复并激活主窗口；右键弹出菜单：`显示主窗口`、`播放 / 暂停`（文案随播放状态切换，已做去重仅在文案变化时写原生接口）、`下一首` + 分隔线 + `退出 BiTing`，tooltip 为 `BiTing`。
+  - **「退出 BiTing」**（`quitApplication()`）：不调用 `exit(0)`，先带超时保护地保存窗口状态 → 注销全局热键并移除托盘图标 → 请求关闭主窗口让 Flutter runner 正常退出（释放 SQLite 与 libmpv），并带超时兜底 `WM_CLOSE`。
+- **全局快捷键**（`hotkey_manager: 0.4.1` 新 API `package:hotkey_manager/native.dart`，底层 `cnativeapi` Win32 `RegisterHotKey`）：
+  - 键盘媒体键：播放/暂停（`NativeKey179` / `0xB3`）、下一首（`NativeKey176` / `0xB0`）、上一首（`NativeKey177` / `0xB1`）——注意 Windows 端解析器只认 `NativeKey<vk>` 前缀，不能写 `MediaPlayPause` 字样；
+  - 备用组合键：`Ctrl+Alt+P`（播放/暂停）、`Ctrl+Alt+→`（下一首）、`Ctrl+Alt+←`（上一首），防止媒体键被其他软件占用；
+  - 共 6 组同时注册，单个组合注册失败只跳过该项不影响其余与启动；按红线**不实现 SMTC** 系统媒体面板卡片。
+- **依赖与原生库打包（`pubspec.yaml`）**：
+  - 精确锁定 `window_manager: 0.7.2`、`tray_manager: 0.9.2`、`hotkey_manager: 0.4.1`，三包统一走新 API 入口。
+  - `hooks.user_defines.cnativeapi`：`skip_platforms: [android, ios]` 保证移动端不编译也不打包桌面原生核心（Android APK 内零 `.dll`）；`include_modules` 仅保留窗口/托盘/菜单/图像/快捷键/显示器/应用退出/画布闭包（含 `canvas_view`，否则链接缺 `FlushPendingWin32Canvases`），大幅缩短编译时间。
+  - Release 绿色包必须包含 `cnativeapi.dll` 与 `data/flutter_assets/windows/runner/resources/app_icon.ico`（CI 已加文件存在性强校验）。
+- **代码签名与 SmartScreen（用户拍板不做 Authenticode 签名）**：本项目不购买代码签名证书、不做 Authenticode 签名。首次运行本地或下载的 exe 可能出现 SmartScreen「Windows 已保护你的电脑」提示，点击「**更多信息**」→「**仍要运行**」即可；可从 GitHub Actions Artifact 内附的 `windows-zip-md5.txt` 核对压缩包 MD5 确认来源完整。
 
 ## 协议联网冒烟（可选，会真实请求 B 站）
 
@@ -95,3 +114,4 @@ dart run tool/smoke_guest.dart
 12. **阶段 5 drift / SQLite / 测试隔离备忘**：① `app_database.g.dart` **已提交进 git**，CI 与 Windows Actions 只跑 `pub get` 无需额外 `build_runner` 步骤；若改表结构，本地先 `dart run build_runner build`（首次 AOT 编译 builder 约 60~100s，后续增量几秒）并重新跑 `dart format` 与全量测试。② `sqlite3 3.x` 通过原生资产钩子自动为 Android/Windows 捆绑原生库，**不要手动引入已停更的 `sqlite3_flutter_libs`（最新 `0.6.0+eol` 为空壳）**。③ **`testWidgets`（FakeAsync 时钟）中不要让默认 `libraryServiceProvider` 订阅 drift `watch()` 流**：测试销毁组件树取消订阅时 drift `StreamQueryStore.markAsClosed` 会创建一个零时长清理 Timer，FakeAsync 不推进它会在收尾 invariant 报 `A Timer is still pending`；因此测试环境（`FLUTTER_TEST=true`）默认走纯内存 `InMemoryLibraryService`，真 SQLite 验证放在普通 `test()`（真实事件循环）中用 `NativeDatabase.memory()` 或临时 `.sqlite` 文件重开测试。④ Windows 上 `shared_preferences` / `path_provider` 的原生插件注册由 Windows runner 上 `flutter build windows` 自动重新生成 `windows/flutter/generated_plugin_registrant.cc`，不要手改该生成文件。
 13. **4GB 无 swap 云机构建阶段 5 APK 内存活锁解法（实测有效）**：引入 drift 后 Dart 前端编译器 `frontend_server` 峰值 RSS 约 1.4GB；若与默认 `-Xmx1024m`（G1GC）Gradle daemon（RSS ~1.7GB）及常驻 KotlinCompileDaemon（~430MB）叠加，会把 4GB 无 swap 内存耗尽（available < 50MB）导致前端进程 0% CPU 卡在缺页回收（不报错也不退出）。临时构建办法：先把 `android/gradle.properties` 备份到 `/tmp`，改为 `org.gradle.jvmargs=-Xmx640m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC`、`org.gradle.workers.max=1`、`kotlin.compiler.execution.strategy=in-process`（**保留原模板 `android.newDsl=false`、`android.builtInKotlin=false` 两行**），构建前确认旧 Gradle/Kotlin 进程已退出，出包后恢复原 `android/gradle.properties`（不提交本地特调值）。实测修改后 Gradle RSS 降至 ~600MB、总可用内存保持 >1.8GB，一次出包成功。另注意：Linux 下不要在匹配字符串相同的当前 Bash 命令里跑 `pkill -f "xxx"`（会匹配到 Bash 自身命令行导致自杀 exit 137），也不要在构建期对大 `gradle-home` 目录做全量 `find` 阻塞管道。
 14. **Windows 本地 Kotlin 2.x 增量缓存关闭失败（`Could not close incremental caches ... is already registered`）与 SQLite 下载超时**：① 本机首次跑 `flutter build apk` 若在 `:audio_session:compileReleaseKotlin` 报 `Could not close incremental caches ... .tab`，用 `gradlew :audio_session:compileReleaseKotlin --stacktrace` 可见根因是 Kotlin `IncrementalCompilerRunner` 回退 `compileNonIncrementally` 时 `FilePageCache.registerPagedFileStorage` 抛 `Storage ... is already registered`（Kotlin 编译器自身 `caches-jvm` 重复注册 bug，清 `build/<module>` 缓存与 `--stop` daemon 仍会复现）。**解法（不动仓库配置）**：临时备份 `android/gradle.properties` 并追加 `kotlin.incremental=false`，出包后 `finally` 恢复原文件（注意 PowerShell 直接给 `gradlew` 传参时 `'-Pkotlin.incremental=false'` 必须加单引号，否则 `.` 会被 PowerShell 拆断；`ORG_GRADLE_PROJECT_kotlin.incremental` 环境变量映射对该带点 key 实测无效）。② `sqlite3 3.x` 的 native asset hook 默认从 GitHub Releases 直连下载 `libsqlite3.<abi>.android.so`，国内直连常超时（`HttpException`）。若本机代理端口可用（如 `127.0.0.1:7897`），只在当前构建进程临时设置 `HTTP_PROXY`/`HTTPS_PROXY`/`http_proxy`/`https_proxy` 环境变量即可让 Dart `HttpClient` 下载成功（Gradle 需先 `--stop` 旧 daemon 避免旧环境残留），不改系统代理注册表。③ **本机 debug.keystore 与云机不同**：`debug` 签名 release 包证书来自构建机 `~/.android/debug.keystore`；在本地 Windows 电脑首次出包的证书 SHA-256 与云机历史包（`bc17aba4...`）不同，覆盖安装前必须先核对 `apksigner verify --print-certs`——不同证书需先卸载旧包（会清本机 Cookie/本地库）再装。
+15. **阶段 7 Windows 桌面壳与全局热键调试踩坑**：① `cnativeapi` 的 `include_modules` 必须保留 `shortcut_manager` 及其传递依赖 `shortcut` 闭包与 `canvas_view`；`hotkey_manager 0.4.x` 请用 `package:hotkey_manager/native.dart` 的 `ShortcutManager.instance.registerWithOptions`（先 `addListener` 监听 `ShortcutActivatedEvent` 再注册，释放时先 `unregisterWithId` 再 `dispose`），注销不彻底会导致热键继续占用（外部试注册报 Win32 错误码 `1409` `ERROR_HOTKEY_ALREADY_REGISTERED` 可用于验证是否真注册成功或退出后是否释放干净）。② Win32 热键窗口是 `HWND_MESSAGE` 下的 message-only 窗口（类名 `NativeApiShortcutManager`），不被普通 `EnumWindows`/`EnumThreadWindows` 枚举；用 C# `FindWindowExW((IntPtr)(-3), IntPtr.Zero, "NativeApiShortcutManager", null)` 时必须显式指定 `[DllImport("user32.dll", CharSet = CharSet.Unicode)]`——默认 `CharSet.Ansi` 会把类名字符串按 ANSI 字节传给 Unicode API 导致返回句柄 0，极易误判「窗口不存在」。③ 当前台运行带反作弊保护的大型网游（如腾讯 ACE 游戏）时，`SendInput`/`keybd_event` 注入的按键会被游戏输入保护隔离而不走全局 `WM_HOTKEY` 路由；这不代表应用热键失效（向热键消息窗口 `PostMessageW(WM_HOTKEY, ...)` 与系统热键表 `1409` 交叉验证即可确认应用链路正常），退出游戏或切回普通桌面后即可用真实键盘按键触发。④ Dart VM Service 在目标对象实例上下文 `evaluate` 查私有字段不如 `getObject` 的 `fields` 可靠（Dart 跨库私有符号受限），读原生 `MenuItem.label` 可直接调 `c.native_menu_item_get_label(nativeHandle)`；PowerShell 函数返回哈希表必须写 `return ,$map` 防止哈希表被拆成键值对流。

@@ -1,0 +1,111 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../player/playback_providers.dart';
+import 'desktop_shell_service.dart';
+import 'desktop_shell_storage.dart';
+import 'desktop_startup.dart';
+import 'native_desktop_gateways.dart';
+
+final desktopShellStorageProvider = Provider<DesktopShellStorage>((ref) {
+  return DesktopShellStorage();
+});
+
+/// 桌面壳服务实例（仅 Windows 真实运行且非测试环境非空）。
+///
+/// Android 与测试宿主进程（包括 Windows 本机跑 `flutter test`，此时 `Platform.isWindows`
+/// 同样为 true）一律返回 null，绝不实例化原生网关或加载桌面原生库。
+final desktopShellServiceProvider = Provider<DesktopShellService?>((ref) {
+  if (!Platform.isWindows || Platform.environment['FLUTTER_TEST'] == 'true') {
+    return null;
+  }
+
+  final windowGateway = NativeDesktopWindowGateway.tryCreate();
+  if (windowGateway == null) return null;
+
+  final service = DesktopShellService(
+    windowGateway: windowGateway,
+    trayGateway: NativeDesktopTrayGateway(),
+    hotkeyGateway: NativeDesktopHotkeyGateway(),
+    playback: ref.watch(playbackServiceProvider),
+    storage: ref.watch(desktopShellStorageProvider),
+  );
+  ref.onDispose(() {
+    unawaited(service.dispose());
+  });
+  return service;
+});
+
+/// 应用根组件 watch 一次的保活入口：保证 App 一启动桌面壳就开始工作，
+/// 无需等用户进入设置页；实例的释放由 [desktopShellServiceProvider] 的 `onDispose` 负责。
+final desktopShellKeepAliveProvider = Provider<void>((ref) {
+  final service = ref.watch(desktopShellServiceProvider);
+  if (service == null) return;
+  final startMaximized = DesktopStartupHandoff.consumeStartMaximized();
+  unawaited(service.start(startMaximized: startMaximized));
+});
+
+/// 桌面行为开关状态控制器（用于设置页开关 UI 与持久化，修改后立即对运行中的桌面壳生效）。
+final desktopBehaviorPrefsProvider =
+    NotifierProvider<DesktopBehaviorPrefsController, DesktopShellPrefs>(
+      DesktopBehaviorPrefsController.new,
+    );
+
+class DesktopBehaviorPrefsController extends Notifier<DesktopShellPrefs> {
+  StreamSubscription<DesktopShellPrefs>? _sub;
+
+  @override
+  DesktopShellPrefs build() {
+    final service = ref.watch(desktopShellServiceProvider);
+    final storage = ref.watch(desktopShellStorageProvider);
+
+    if (service != null) {
+      _sub = service.prefsStream.listen((p) {
+        state = p;
+      });
+      ref.onDispose(() {
+        unawaited(_sub?.cancel());
+      });
+      return service.prefs;
+    }
+
+    // 非桌面运行或测试宿主：从存储异步加载真实持久化值。
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    unawaited(
+      storage.load().then((loaded) {
+        if (!disposed) state = loaded;
+      }),
+    );
+    return const DesktopShellPrefs();
+  }
+
+  Future<void> setCloseToTray(bool value) async {
+    final service = ref.read(desktopShellServiceProvider);
+    state = state.copyWith(closeToTray: value);
+    if (service != null) {
+      await service.setCloseToTray(value);
+    } else {
+      await ref.read(desktopShellStorageProvider).saveCloseToTray(value);
+    }
+  }
+
+  Future<void> setMinimizeToTray(bool value) async {
+    final service = ref.read(desktopShellServiceProvider);
+    state = state.copyWith(minimizeToTray: value);
+    if (service != null) {
+      await service.setMinimizeToTray(value);
+    } else {
+      await ref.read(desktopShellStorageProvider).saveMinimizeToTray(value);
+    }
+  }
+}
+
+/// 已生效的全局热键可读描述列表（仅桌面壳运行时非空）。
+final desktopHotkeysDescriptionProvider = Provider<List<String>>((ref) {
+  final service = ref.watch(desktopShellServiceProvider);
+  ref.watch(desktopShellKeepAliveProvider);
+  return service?.registeredHotkeys ?? const <String>[];
+});

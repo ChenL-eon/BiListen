@@ -23,6 +23,9 @@ dependencies:
   drift: 2.36.0
   drift_flutter: 0.3.1
   shared_preferences: 2.5.6
+  window_manager: 0.7.2
+  tray_manager: 0.9.2
+  hotkey_manager: 0.4.1
 dev_dependencies:
   drift_dev: 2.36.0
   build_runner: 2.17.2
@@ -30,5 +33,29 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
 
+hooks:
+  user_defines:
+    cnativeapi:
+      # 桌面壳仅用于 Windows；Android/iOS 不编译也不打包 nativeapi C++ 核心，
+      # 保证移动端包体不增加且不触发桌面原生库初始化（AGENTS 铁律 8）。
+      skip_platforms: [android, ios]
+      # 仅保留窗口/托盘/菜单/图像/快捷键/显示器/应用退出模块闭包（80/148 个 cpp），
+      # 砍掉屏幕录制、音视频采集、辅助功能等无关模块，大幅缩短本机与 CI 编译时间。
+      include_modules:
+        - window_manager
+        - window
+        - window_close
+        - tray_manager
+        - tray_icon
+        - menu
+        - image
+        - shortcut_manager
+        - display
+        - display_manager
+        - application
+        - canvas_view
+
 flutter:
   uses-material-design: true
+  assets:
+    - windows/runner/resources/app_icon.ico

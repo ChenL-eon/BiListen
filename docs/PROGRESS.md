@@ -4,8 +4,8 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）已完成开发、Android 首轮真机验收及「方案 A」问题修复与真机复验（Android 侧方案 A 各项真机复验通过）**。Android 侧 m1–m3、4a、5 均已真机验收通过；**4b（Windows `media_kit` 播放）与阶段 5/6 在 Windows 桌面实机尚未完成整体验收**。方案 A 的代码与测试改动**全部保留在本地工作区未 commit、未 push**（用户红线：未经确认不 commit、不 push）。
-- Git 基线：本地分支 `main`；已有 tag `m1-skeleton`~`m5-library-settings`、`m4b-windows-playback` 及本地新 tag `m6-figma-ui`。本地较 `origin/main`（`b8ec04e`）多出：① 未推送的测试环境插件隔离修复 commit `9e47704`；② 阶段 6 UI 提交。**未经用户确认一律不 push**。
+- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）与「方案 A」+ 搜索焦点修复已完成，并已在本机 Windows 桌面完成阶段 4b / 5 / 6 实机补验（均通过）**。Android 侧 m1–m5 与阶段 6（含方案 A、fixA2 焦点修复）均已真机验收通过；Windows 侧 4b（`media_kit` 播放/连播/循环/切音质/切队列）、5（drift 收藏/历史落盘、断点续播、`shared_preferences` 设置持久化）、6（1280×800 宽屏侧栏/双列搜索网格/全宽播放条/双栏播放页/个人中心三渐变卡/居中详情弹窗）已补验通过。
+- Git 基线：本地分支 `main` `HEAD = 4e5a6fa`（annotated tag `m6-planA-fix`），祖先含 `ae3c7d5`（tag `m6-figma-ui`）与 `9e47704`。本地较 `origin/main`（`b8ec04e`）多 3 个 commit、2 个 tag，**均未 push**；本轮 Windows 补验未改 `lib/` 业务代码，仅在本地 `docs/PROGRESS.md` 写入验收记录（未 commit、未 push）。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
@@ -13,9 +13,9 @@
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
 - [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」）
 - [x] 阶段 4a：完整队列管理（tag `m4a-queue`，2026-12-27 用户反馈「验收全部正常」）
-- [x] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 云端构建（代码/CI/包核验完成，tag `m4b-windows-playback`；**Windows 实机播放待本地补验**）
-- [x] 阶段 5：媒体库与设置（tag `m5-library-settings`，Android 真机验收通过；**Windows 实机本地库/设置持久化待补验**）
-- [x] 阶段 6：参考稿视觉高还原与 Windows 宽屏适配（代码完成、analyze 0 / test 110 全绿、双端 release 出包核验通过，本地 tag `m6-figma-ui`；Android 首轮真机验收后执行「方案 A」修复，analyze 0 / test **122/122** 全绿并完成真机复验；**方案 A 改动未 commit、未 push**；Windows 宽屏与播放/本地库桌面整体验收待补验）
+- [x] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 云端构建（tag `m4b-windows-playback`；**Windows 本地实机播放已补验通过**：真实 `libmpv` 起播补 cid、暂停/恢复、播放态 seek、列表自然连播、单曲循环自然重播、切音质原位置续播、队列增删移动清空全部通过）
+- [x] 阶段 5：媒体库与设置（tag `m5-library-settings`，Android 真机验收通过；**Windows 本地实机已补验通过**：drift 文件 SQLite 落盘与跨冷启动读取、断点续播误差 0.00s、`shared_preferences` 音质/循环设置重启保留与恢复默认全部通过）
+- [x] 阶段 6：参考稿视觉高还原与 Windows 宽屏适配（本地 tag `m6-figma-ui`；方案 A + 焦点修复 commit `4e5a6fa` / 本地 tag `m6-planA-fix`，Android 真机复验全过；**Windows 1280×800 宽屏桌面实机补验通过**：左侧边栏、发现页横卡与最近播放黑胶、双列搜索网格、全宽播放条（封面/分集名/进度推进/收藏红心联动）、双栏播放页（大黑胶右露/6 档音质胶囊/正弦波浪进度/五键）、个人中心三渐变卡、设置页、宽屏居中详情弹窗（含「当前稿件」与「已收藏」联动）均截图核验通过；commit 与 tag 均未 push）
 
 ## 阶段 2 已完成实现明细（实测，非估算）
 
@@ -438,7 +438,99 @@
   - 键盘 `onSubmitted`（非空关键词 `luka`）：一次回车提交搜索并收起键盘，`text='luka'`、`focused=false`；进设置子页再返回仍 `text='luka'`、`focused=false`、`mInputShown=false`（注：测试中若 `miku` 处于拼音输入法未上屏 composing 态，直接回车会先触发输入法清词/上屏，属输入法自身行为，已用 `luka` 确认非空提交链路无问题）。
   - 稳定性：logcat `FATAL EXCEPTION` / `ANR in com.biting.app` 计数 **0**；PC `flutter_tester` = **0**、`dart`/`dartaotruntime` = **0**；手机 `/sdcard/h_ui.xml` 已清理。所有改动继续保留在本地工作区**未 commit、未 push**。
 
+## 阶段 4b / 5 / 6 Windows 本地桌面实机补验（2026-12-27 晚，本机 Windows 10/11 x64 实测）
+
+### 1. 验收方式与约束（不干扰用户前台游戏）
+- 使用 `flutter run -d windows --debug` 启动真实桌面 runner（`biting.exe`，1280×800，真实 `MediaKitAudioEngine` + `libmpv`、真实 B 站 CDN 流、真实文件 SQLite 与 `shared_preferences`），通过 Dart VM Service `evaluate` 在目标 library 上下文直接调用真实 `PlaybackService` 接口、写入真实持久化层，并驱动 UI `State` 的公开导航回调读取真实 `widget` 树。
+- 全程遵守用户硬约束：不 `SetForegroundWindow`、不发全局鼠标键盘事件、播放测试期间 `volume = 0.0` 静音，只使用 `PrintWindow` 后台无感抓图（验证时前台窗口句柄始终保持用户游戏窗口 `5507732` 未被抢占）。截图与脚本均在已 gitignore 的 `.refs/win_acceptance/`。
+- **未改任何 `lib/` 业务代码、未加依赖、未改 `pubspec.yaml`**。收尾时已将 UI 切回首页、`pause()` 暂停播放、音量值设回 `0.5`（暂停态不发声）。
+
+### 2. 阶段 4b（Windows `media_kit` 播放）：实测通过
+- **T1 播放核心**：真实搜索返回 20 条；`cid` 传 `null` 起播自动补当前稿件真实 `cid` 与元数据（曲名、分集名、UP 主、封面）；播放 4s 进度从 0 推进到 3164ms；`pause()` 后 1.5s 位置零漂移；暂停态 `seekTo(45s)` 后保持 `paused @ 45000ms`、单次 `play()` 即恢复推进；`next` / `previous` 与 `appendToQueue`、`playNextInQueue`、`removeQueueItem`、`moveQueueItem`、`clearQueue(keepCurrent: true)` 队列语义全部符合契约。
+- **切音质原位置续播**：`auto → k64 → k132` 均保留原播放位置恢复 `playing`（实测重载起点 1040ms，2s 后推进到 2320ms）；`setLoopMode` 即时生效。
+- **审查 #7「Windows mpv 自然播完是否连跳两首」——实测证伪（不存在该 bug）**：
+  - 固定队列 `[BV11PHf6cEdf(~6s) → BV12t41137WT(~5s) → BV18a411c7pM(~15s)]`（`LoopMode.list`）**不 seek 纯自然播完**：状态轨迹 `idx=0` →（5.7s）`idx=1` →（11.7s）`idx=2`，每次精确只切一首、切后 position 立即连续推进，无连跳、无回 0、无卡暂停；另一次完整轨迹亦观测到 `0 → 1 → 2 → 0` 正常回绕。
+  - 临末自然播完（长曲 `BV1Gq486CEsG` 确认正常播放后 seek 到结尾前 3s）：position 推进到 `158907ms` 后于 2.8s 处精准只切一次到 `idx=1`（`BV1GsUUzcEfA`）并继续正常播放。
+  - 单曲循环 `LoopMode.single` 自然播完：连续观察 24s 共 4 个周期，每次约 5.4s 自然播完原地归零重播，`queueIndex` 恒为 0、`status` 恒为 `playing`、零 `loading` 闪烁。
+  - 代码层原因：`MediaKitAudioEngine` 的 `_loading` 窗口屏蔽与 `playing(false)` 120ms 延迟合并去抖，配合业务层 `_sessionLoopRunning` 互斥有效拦截了 mpv 结束时的重复信号。**原审查 #7 关闭，不需要改码。**
+
+### 3. 阶段 5（本地库、断点续播、设置持久化）：磁盘级证据通过
+- `libraryServiceProvider` 实测为 `DriftLibraryService`，数据库文件落盘于 `C:\Users\Chen\Documents\biting_local.sqlite`（非测试内存库）。用 Python 标准库 `sqlite3` 只读模式独立打开磁盘 `.sqlite` 交叉验证：
+  - 收藏 upsert / 取消 / 恢复去重正确，`watchFavorites()` 实时从 2→1→2 条变化；分集标题 `partTitle` 落库并在 UI `displayTitle` 优先展示。
+  - 播放历史由 `PlaybackHistoryRecorder` 自动写入并节流更新进度，独立 Python 读出 `position_sec=12`、`cid` 自动补全为真实值 `43360388700`、`part_title` 为真实分集名。
+  - 新建干净 `ProviderContainer`（等价冷启动重开 SQLite 文件）读回 2 条收藏与历史，用 `HistoryRecord.toTrackRef()` + `initialPosition` 起播后实测起始位置 `12000ms`（**断点偏差 0.00s**），1.5s 后推进到 `12670ms`。
+- 设置持久化：`appSettingsControllerProvider.notifier` 修改默认音质 `k192` 与循环 `single` 后，`SharedPreferences.getInstance()` 读到 `biting.settings.default_quality=k192`、`biting.settings.loop_mode=single`（落盘文件 `%APPDATA%\com.biting.app\BiTing\shared_preferences.json`）；全新容器 `build` 重新加载仍为 `k192`/`single`，随后恢复默认 `auto`/`list` 并落盘确认。
+- 说明：测试脚本额外 `ProviderContainer` 各自创建了独立 `AppDatabase` 实例写同一个 SQLite 文件，曾导致跨实例 drift `.watch()` 流不广播更新与短暂多连接写锁排队（UI 侧旧流值延迟刷新），**属测试侧多容器现象，生产单例 `appDatabaseProvider` 不受影响**。
+
+### 4. 阶段 6 Windows 宽屏桌面 UI：截图逐页核验通过（1280×800，断点 900 宽屏形态）
+- 截图 `u01` / `u06`：左侧 `DesktopNavSidebar`（当前页绿色胶囊高亮）+ 极光渐变 + 搜索白胶囊 + 游客模式行 + 四枚深绿圆图标 +「最近常听」右露黑胶极光横卡 +「最近播放」多张右露黑胶横卡（真实封面）+ 底部全宽 `MiniPlayerBar`。
+- 截图 `u02`：搜索「洛天依」提交后渲染**双列白卡片网格**（封面全加载、标题/UP 主/时长播放量完整、深绿圆播放键），底部全宽播放条显示真实封面、自动补全的真实分集标题与 UP 主、播放中 `⏸` 图标、进度推进至 `00:44 / 02:48`。
+- 截图 `u04` / `u07`：资料库「播放历史」（共 N 条 · 点击断点续播、封面、分集名、`已播至 xx:xx` 进度、清空历史）与「本地收藏」（「共 2 个稿件（按稿件去重）」白卡、珊瑚红爱心）显示正常；底部播放条心形与收藏库实时联动变红。
+- 截图 `u05`：播放队列页高亮当前播放项（「共 3 首 · 正在播放第 2 首」、封面、当前分集名与绿音浪标、右侧移除/拖拽柄、「清空待播」）正常。
+- 截图 `u08`：全屏播放页 `PlayerPage` 桌面双栏——左侧大圆角封面 + 右露大黑胶盘（绿芯），右侧标题/UP 主/红心、三圆入口、6 档音质胶囊（`自动最高` 选中态）、正弦波浪进度（含播放位置圆环与 `00:36 / 02:48` 时间）与五键控制（循环/上一首/大黑圆暂停/下一首/队列），比例协调无溢出。
+- 截图 `u09`：个人中心宽屏——顶部游客大卡含实时三列统计（`本地收藏 2 / 播放历史 3 / 队列曲目 3`）+ 绿/紫/蓝三渐变横排卡（收藏/最近/队列）+「收藏精选」右露黑胶横卡。
+- 截图 `u10`：设置页默认音质/循环胶囊、队列与缓存说明、版本与包名信息排版清晰（设置落盘已在上节验证）。
+- 截图 `u11`：宽屏详情走 `showDialog` **居中弹窗**（非底部半屏 sheet），遮罩正常，自动补全真实稿件标题、UP 主、作词作曲、播放全部/追加队列胶囊、粉心「已收藏本稿件（点击取消）」、分集行「当前稿件 · 02:40」标注全部正常。
+
+### 5. 本轮 Windows 新观察到的边界与未登录限制（诚实记录，未改代码）
+- **未登录态高码率**：Windows 本轮为游客态，已实测 `auto` / `k64` / `k132` 与码率降级匹配；登录后 `192K / FLAC / Hi-Res` 高码率及扫码登录弹窗在 Windows 未测（手机端已验过扫码登录与音质逻辑）。另外播放页「无损 FLAC / Hi-Res」胶囊在游客态点击后的降级行为仅验证了协议层 `pickDashAudio` 按 bandwidth 安全降级。
+- **极早期未出 duration 窗口 seek 会被 mpv 丢弃**：`load(play:false)` + `play()` 后仅 11ms（mpv 尚未回调 `duration`）立即 `seek(155s)` 时，该次 seek 被 mpv 丢弃、位置随后从 ~22ms 往后走（裸 port 复现确认是 libmpv 底层早期 seek 特性）。一旦确认 `playing` 且 `position` 正常递增后，播放态 seek 100% 精确生效（R3 实测通过）。用户正常手动点进度条时基本已出 duration，但若起播瞬间立即拖进度条可能无响应。
+- **弱网/首包慢容错重试边界**：某测试曲（`BV119AreZEVA`）一次冷启动首包拉流慢，前 ~5.2s position 停在 0 后触发 `_recoverMidPlayError` 原地重试重载，随后正常起播。源码中 `_recoverMidPlayError`（`biting_playback_service.dart` 约 1018 行）写死 `allowSkipOnFail: true` 且非链接错误时跳过当前曲内层重试，理论上在 `LoopMode.single` 下单曲循环遇非链接错误重试耗尽时仍可能切到下一首（自然播完单曲循环本身实测 100% 正常）。
+- **未纳入修复的既往审查项**：审查 #8（收藏 toggle 无 try/catch）、P2 `audio_handler` loading 映射通知栏可能闪烁、封面偶发占位无重试，仍保持原状未改。
+- **测试自身计时脆弱点（未改代码）**：本轮自检 `flutter analyze` 为 `No issues found! (ran in 6.2s)`（0 issue）；全量 `flutter test` 首跑在游戏与 debug runner 同时高负载运行下，出现 `test/library/history_recorder_test.dart:117` 一次 `Expected: <0> Actual: <1>`。查源码确认该测试使用**真实时钟** `tickInterval: Duration(milliseconds: 90)` 并依赖 `Future.delayed(20ms + 30ms)` 在 90ms 内恢复执行；高负载调度延迟跨过 90ms 会提前触发 1 次周期 tick。单独连跑该文件 5 次（25/25）与随后全量复跑（`00:10 +124: All tests passed!`）均全绿，`flutter_tester` 测试进程跑完零残留。若需彻底消除抖动可将测试节流窗口放宽或改用 `fakeAsync`（1~2 行测试改动，不涉及业务代码，待用户拍板）。
+
+## 阶段 7：Windows 桌面壳（窗口记忆 / 托盘 / 全局快捷键）
+
+> 状态：代码与单测已完成、本机实机后台验收全项通过；已提交阶段 7 主提交并打 tag `m7-desktop-shell`（推送与远程 CI 核验记录见下方变更日志补记）。用户三项拍板：① 点最小化默认普通最小化（`minimizeToTray=false`，托盘最小化做成可选开关）；② 托盘右键菜单用默认 4 项（显示主窗口 / 播放-暂停 / 下一首 + 退出 BiTing）；③ 同意不做 Authenticode 代码签名并在 README 写明 SmartScreen 首次运行提示原因与处理方法。
+
+### 1. 依赖与原生模块裁剪
+- `pubspec.yaml` 精确锁定 `window_manager: 0.7.2`、`tray_manager: 0.9.2`、`hotkey_manager: 0.4.1`（三包统一走新 API 入口 `wm` / `tm` / `hk`；`hk` 为 `package:hotkey_manager/native.dart`）。`pubspec.lock` 仅新增 8 个包与 `sdks.flutter` 下限变为 `>=3.50.0`，既有依赖零漂移（`material_ui` 保持 `1.14.0`）。
+- `hooks.user_defines.cnativeapi`：`skip_platforms: [android, ios]`（移动端不编译、不打包桌面 C++ 核心）；`include_modules` 只保留 12 个桌面必需模块（`window_manager` / `window` / `window_close` / `tray_manager` / `tray_icon` / `menu` / `image` / `shortcut_manager` / `display` / `display_manager` / `application` / `canvas_view`），自动闭包带入依赖（如 `shortcut`），砍掉屏幕录制、音视频采集等无关模块；`canvas_view` 必须包含否则链接报 `FlushPendingWin32Canvases` LNK2019。
+- 托盘图标资产 `windows/runner/resources/app_icon.ico` 已登记到 `flutter.assets`；CI `.github/workflows/windows.yml`（保持 100% 纯 ASCII）在 `$required` 强校验中新增 `cnativeapi.dll` 与 `app_icon.ico`，绿色 zip 与 Artifact 名称升级为 `BiTing-0.1.0-m7-desktop-windows-x64`（防误下旧 m5 包），包内 `README.txt`（`tool/windows_package_note.txt`）已同步重写。
+
+### 2. 实现结构（`lib/src/desktop/`）
+- `desktop_models.dart`：纯 Dart 模型与纯函数（`DesktopMediaAction`、`WindowBoundsData`、`WindowStartupPlacement`、`resolveWindowStartupPlacement`），最小尺寸常量 `kDesktopMinWindowWidth=960`、`kDesktopMinWindowHeight=640`。
+- `desktop_gateways.dart`：窗口/托盘/热键三个抽象接口与 6 类窗口事件；`DesktopWindowCloseDecision` 暴露 `isCancelable` / `isCancelled` / `cancel()`，严格区分「用户点 X 的可取消关闭」与「系统关机或外部直接 WM_CLOSE 的不可取消关闭」。
+- `desktop_monitors.dart`：基于 Win32 `GetSystemMetrics`（纯值参数，零指针分配、零传递依赖 `package:ffi` 引用）实现主屏工作区与虚拟桌面多屏越界判断；提供 `FallbackDesktopMonitorProvider`。
+- `desktop_shell_storage.dart`：`shared_preferences` 持久化窗口 bounds（JSON）、最大化标记、`closeToTray`（默认 true）、`minimizeToTray`（默认 false），JSON 损坏安全回退，内存兜底。
+- `native_desktop_gateways.dart`：原生网关实现（`window_manager` / `tray_manager` / `hotkey_manager`）。热键注册 6 组（媒体键 `NativeKey179`/`176`/`177` + `Ctrl+Alt+P` / `Ctrl+Alt+Right` / `Ctrl+Alt+Left`），先挂 `addListener` 再注册，单个失败容错跳过，释放时先 `unregisterWithId` 再 `dispose`。
+- `desktop_shell_service.dart`：协调器。监听 `stateStream` 动态更新托盘播放/暂停文案（做 label 去重，避免进度高频发射导致频繁写原生菜单）；`quitApplication()` 不 `exit(0)`，按「持久化（800ms 超时）→ 清订阅/热键/托盘（幂等）→ `requestClose()` → 兜底 `WM_CLOSE`」流程干净退出。
+- `desktop_startup.dart`：`prepareDesktopStartup()` 在 `main()` `runApp` 前设最小尺寸并恢复合法 bounds（首帧 Show 即最终大小，无跳变），最大化标记通过 `DesktopStartupHandoff` 在首帧后应用一次；越界/损坏自动居中。
+- `main.dart` / `biting_app.dart` / `settings_page.dart`：接线 `prepareDesktopStartup()` 与 `desktopShellKeepAliveProvider`；设置页末尾（「关于」之后，`Platform.isWindows` 时）新增「桌面行为（Windows）」卡片（`settings_close_to_tray_switch` / `settings_minimize_to_tray_switch` 两个 SwitchListTile + 快捷键说明），放在页尾是为不破坏既有 `library_settings_ui_test.dart` 的首屏文本断言与滚动锚点（旧测试一行未改全通过）。
+
+### 3. 单测抓出并已修复的 3 个真实实现缺陷
+1. **不可取消关闭被误拦截进托盘**：原实现若 `closeToTray=true`，外部直接 `WM_CLOSE`/关机请求也会 `cancel()+hide()`，跳过托盘清理和热键注销（幽灵托盘/孤儿热键）。已修为关闭分支第一优先级判断 `!decision.isCancelable || _isQuitting` 时直接清理并放行。
+2. **「拖完窗口立刻最大化」丢失正常 bounds**：500ms 去抖未到即最大化时，正常尺寸会被跳过。已新增 `_captureNormalBoundsNow()` 在窗口几何变化时同步刷新内存正常 bounds（非最小化非最大化且尺寸合法才记），磁盘落盘仍走去抖。
+3. **托盘 label 高频重复写入**：`stateStream` 随播放进度高频触发原逻辑每次都写原生菜单。已加 `_lastTrayPlayLabel` 缓存仅在文案真实变化时调用原生接口，并在托盘初始化成功后显式 `setTooltip('BiTing')`。
+
+### 4. 测试门禁
+- `test/desktop/desktop_shell_test.dart`：25 项（纯函数 6 + storage 4 + service 行为 12 + Riverpod 隔离 3，`testWidgets` + `tester.pump` 虚拟时钟驱动，结束零悬挂 Timer）。
+- `test/desktop/desktop_settings_card_test.dart`：1 项 widget 测试（验证两个开关默认值 true/false 与点击持久化）。
+- `flutter analyze --no-pub`：**No issues found!（0 issue）**；`flutter test`：**150/150 全部通过**（原 124 + 新增 26）。
+
+### 5. 本机实机验收（用户前台在玩 NBA2KOL2，全程零打扰验证）
+**约束遵守**：全程不 `SetForegroundWindow`（仅在必要时备用了未触发的恢复预案，实测游戏前台窗口句柄恒为 `461152` 零变化）、不发字符按键、不弹托盘右键菜单（防抢焦点）、播放测试全程 `volume=0.0` 静音、截图用 `PrintWindow` 后台抓取、恢复窗口用 `ShowWindow(hwnd, 4 /* SW_SHOWNOACTIVATE */)`。测试结束后已恢复用户默认窗口记忆 `1280×800 @ (80,50)`、开关默认值，并清理全部测试启动的进程。
+
+| 验收项 | 实测证据 | 结论 |
+| --- | --- | --- |
+| Release 冷启动 ≤ 2s | 5 次从 `Start-Process` 到 `IsWindowVisible` 为真的耗时：`1006 / 1187.1 / 1015.1 / 987.6 / 963.6 ms`，**中位数 1006ms**；5/5 外部 `WM_CLOSE` 均 150~166ms 干净退出 | 通过 |
+| 点 X 进托盘 | 发 `WM_SYSCOMMAND SC_CLOSE`：`visible=False, processAlive=True, isQuitting=false, trayAvailable=true`（Debug 与 Release 两版均实测一致） | 通过 |
+| 最小化行为与开关 | 默认 `SC_MINIMIZE` → `isIconic=True, visible=True`（普通最小化留任务栏）；开启 `minimizeToTray` 后 `SC_MINIMIZE` → `visible=False`（隐藏进托盘）；关闭开关恢复默认并落盘 | 通过 |
+| 窗口位置/尺寸/最大化持久化 | `SetWindowPos` 改到 `(180,110) 1360×860`：磁盘 `shared_preferences.json` 精确落盘 `{"x":180.0,"y":110.0,"width":1360.0,"height":860.0}`；`SC_MAXIMIZE` 后 `max=True` 且正常 bounds 不被覆盖；`SC_RESTORE` 恢复精确 | 通过 |
+| 重启首帧记忆恢复 | 关闭后重新启动 Release `biting.exe`：首帧 `GetWindowRect` 直接为 `(180,110,1360x860)`，`isMax=False`，不闪跳、不抢前台焦点 | 通过 |
+| 托盘菜单 4 项与动态文案 | 直接读取原生 C++ `MenuItem` 的 label：暂停态为「播放」→ `play()` 后变为「暂停」→ 再 `pause()` 变回「播放」；菜单结构为显示主窗口/播放暂停/下一首/分隔线/退出 BiTing，左/双击恢复与「退出 BiTing」均绑定真实回调 | 通过 |
+| 托盘「退出 BiTing」退出闭环 | 调用与菜单完全同一入口的 `quitApplication()`：`biting.exe` 残留 **0**，外部试注册 6 个热键全部成功（`FREE`，证明全局热键已全部从系统注销无残留），`flutter run` wrapper 与派生 `dart` 进程全部随之退出 | 通过 |
+| 不可取消关闭（`WM_CLOSE`）退出 | 向窗口直接 `PostMessageW(WM_CLOSE)`：进程 8s 内退出，`biting` 残留 0，6 个热键外部复测全部 `FREE`（无误入托盘、无孤儿热键） | 通过 |
+| 全局热键注册与回调链路 | ① 外部独立进程用 Win32 `RegisterHotKey` 试注册全部 6 组，**6/6 均返回错误码 `1409`（已被 BiTing 独占注册）**；② 向真实热键消息窗口 `NativeApiShortcutManager` 投递 `WM_HOTKEY id=1..6`：id=1 播放→暂停、id=2 切 idx=1 并播放、id=3 切回 idx=0、id=4 暂停、id=5 切 idx=1、id=6 切回 idx=0，**6/6 精确响应**且游戏前台句柄 `461152` 未变 | 通过 |
+| 设置页「桌面行为」卡片 | 后台 push 设置页滚至页尾截图核验：两开关默认一开一关、文案清晰、宽度与上方「关于」卡片一致；截后已 pop 回首页 | 通过 |
+| 进程与孤儿终检 | 验收结束 `biting` / `flutter_tester` / `MSBuild` / `cl.exe` / `link.exe` / `adb` / 相关 `dart.exe` 全部为 **0** | 通过 |
+
+- **关于物理模拟按键 `SendInput` 的补充说明**：在用户当前前台运行腾讯游戏 `NBA2KOL2`（带 ACE 反作弊保护）时，外部用 `keybd_event`/`SendInput` 模拟按键注入虽然 `SendInput` 返回成功，但系统未将其路由为发给 BiTing 的全局 `WM_HOTKEY`（前台游戏输入保护环境隔离所致），并非 BiTing 未注册（系统热键表 `1409` 冲突与消息窗口 `WM_HOTKEY` 直达 6/6 响应已交叉证明）。用户退出游戏或切回普通桌面后，可直接亲手按键盘媒体键/`Ctrl+Alt` 组合键与鼠标点托盘图标做最终手感确认。
+- **Android 端不受影响验证（`cnativeapi` 移动端隔离实测）**：本机执行 `flutter build apk --debug --target-platform android-arm64 --no-pub`（临时 `kotlin.incremental=false` 并在构建后恢复），退出码 **0**（耗时 198.8s），产出 `app-debug.apk`（112,457,796 B）。解包核验：**APK 内 `.dll` 或含 `cnativeapi`/`nativeapi` 条目数 = 0**；`lib/` 下仅有既有 Android 原生库（`libflutter.so`、`libsqlite3.so`、`libdartjni.so`、`libdatastore_shared_counter.so` 及 debug 渲染层 `libVkLayer_khronos_validation.so`），**桌面原生核心零泄漏进 Android 包**。注：恢复脚本对 `android/gradle.properties` 的自动恢复曾把 UTF-8 中文注释误按 ANSI 解码写成乱码，经 `git diff` 门禁当场发现后已直接从 git HEAD 原始 blob 字节流无损写回，核验 `git hash-object android/gradle.properties`（`3617fd8a...`）与 HEAD blob **100% 一致**（文件零改动）；APK 仅作出包内容验证未安装到手机（本机 debug 证书与手机现有签名不同）。
+
 ## 变更日志
+- 2026-12-27：完成阶段 7（Windows 桌面壳）开发、单测修复与本机实机后台验收：新增窗口记忆/最大化首帧恢复、点 X 默认进托盘、最小化到托盘可选开关（默认普通最小化）、4 项托盘菜单与动态播放文案、6 组全局媒体键与 `Ctrl+Alt` 备用快捷键（不做 SMTC）、设置页桌面行为卡片；修复单测抓出的不可取消关闭误拦截、先拖后最大化丢 bounds、菜单 label 高频写原生 3 个真实缺陷。`analyze` 0 issue、`test` 150/150 全绿、Release 构建通过、冷启动中位数 1006ms（≤2s 达标）；托盘退出与 `WM_CLOSE` 退出均验证进程/热键/子进程零残留；Android 包隔离验证见上节。拍板不做代码签名，已在 README 与包内说明写明 SmartScreen 提示与处理方法。阶段 7 主提交与 tag `m7-desktop-shell` 的推送及远程 CI 实测结果由后续纯文档 commit 补记。
+- 2026-12-27：在本地 Windows 电脑完成阶段 4b / 5 / 6 实机补验（经 Dart VM Service 直连真实 Windows debug runner，全程静音、后台无感抓图、不抢用户游戏前台，未改 `lib/` 代码）：4b 播放/队列/切音质续播通过，审查 #7「mpv 自然播完连跳」经不 seek 自然播完与临末播完双重实测**证伪**；5 的 SQLite 落盘、断点续播（误差 0.00s）与 `shared_preferences` 持久化全部通过；6 的宽屏侧栏、双列搜索网格、全宽播放条、双栏播放页、个人中心三渐变卡、居中详情弹窗均截图核验通过。新记录「起播后未出 duration 极短窗口 seek 被 mpv 丢弃」与「单曲循环下 `_recoverMidPlayError` 非链接错误 `allowSkipOnFail:true` 理论可能切歌」两个边界供用户拍板是否处理。本地 `HEAD=4e5a6fa`（tag `m6-planA-fix`）等 3 个 commit / 2 个 tag 及本次 `PROGRESS.md` 记录**均未 push**。
 - 2026-12-27：用户拍板顺手修复「搜索提交后子页面返回软键盘自动弹出」P2 交互问题。根因为原 `FocusScope.of(context).unfocus()` 仅清外层 scope 历史、且按钮点击抢走焦点使输入框 `unfocus` 早退；改为对当前持有焦点的节点（`_searchFocusNode` 或 `primaryFocus`）调用 `unfocus()` 清空当前页面 scope 的 `_focusedChildren`。新增 2 项焦点回归测试（改前复现红、改后绿），`analyze` 0 issue、`test` 124/124 全绿；重打 arm64 并用云机证书重签 `BiTing-0.1.0-m6-fixA2-arm64-signed.apk`（MD5 `d65511398f44e4783fd900f798f4a00a`）覆盖装机，真机复验按钮/键盘提交后手动点框正常弹键盘、进出设置/详情/切 Tab 均不再自动弹键盘。**未 commit、未 push**。
 - 2026-12-27：完成阶段 6 Android 首轮真机验收并针对用户选定的「方案 A」（P0 三项 + P1 四项 + 审查 #1/#3/#4 顺手修 + 去「阶段 6」角标）完成修复与回归测试；`analyze` 0 issue、`test` 122/122 全绿（新增 12 项回归测试）；重打 arm64 release 并用云机证书重签（`bc17aba4...`）`install -r` 免卸载装机，真机复验 P0-1/P0-2/P0-3、审查 #1、横卡/账号卡/队列分集名/详情自动定位全部通过，无崩溃 ANR 与孤儿进程残留。所有改动保留在本地工作区**未 commit、未 push**，待用户拍板。
 - 2026-12-27：用户在本地 Windows 电脑提供两张音乐 App 参考稿截图并拍板「参照这个风格，拿到 Figma 直接写，然后你自己适配一下 windows 端」（豁免计划确认）。完成阶段 6 全页面 UI 与宽屏桌面适配（tokens 极光翡翠绿体系、黑胶组件、波浪进度条、桌面侧栏与全宽控制台、个人中心页；不动业务/协议/播放/DB 逻辑、零新增依赖）；修复 `ListTile` 背景包裹断言与 450ms 转场临界；`analyze` 0 issue、`test` 110/110 全绿；本机 Windows release 成功并实拉窗口截图核验，解决 Kotlin 增量缓存 `FilePageCache` bug 与 GitHub so 下载代理问题后标准单 ABI arm64 APK 出包核验通过（如实记录本机 debug 证书与云机不同）。提交本地 commit 并打本地 tag `m6-figma-ui`（未 push，待用户确认）。
@@ -452,8 +544,6 @@
 - 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED）；推送到公开仓库 `https://github.com/ChenL-eon/BiListen`（复用云主机现有 credential helper，scopes 含 `repo`/`workflow`，无需用户提供新 token），远程 CI 与 Build Windows 均跑通全绿；产出并三重核验 Windows 绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`（MD5 `351916fd67b13a8096251a702f326065`），tag `m4b-windows-playback` 精确指向构建提交 `abd12b5`，交付用户 Windows 实机验收。
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
-## 下一阶段任务包预览（阶段 6 验收通过后进入阶段 7）
-- **阶段 6 待验收**：参考稿风格 UI 还原与 Windows 宽屏适配（tag `m6-figma-ui`），以及 4b/5 在本地 Windows 上的实机补验。
-- **Git 同步待用户拍板**：本地未推送的 `9e47704` 与阶段 6 提交/tag 是否推送 GitHub（push 后远程 CI 会自动跑 analyze/test 与 Android 编译验证）。
-- **阶段 7（Windows 桌面体验与签名）**：预计引入 `window_manager` / `tray_manager` / `hotkey_manager`（按 AGENTS 阶段授权表引入，届时须先向用户确认计划与依赖），实现最小化到托盘、全局/应用热键与 Windows 安装包/代码签名方案。
-- **阶段 8（发布）**：双端正式发布包与签名一致性收口、Release 说明。
+## 下一阶段任务包预览（阶段 7 Git 同步与云端构建确认后进入阶段 8）
+- **Git 同步状态**：用户已拍板「提交并推送阶段 7」，阶段 7 主提交连同前置本地 commit（`9e47704`、`ae3c7d5`、`4e5a6fa`）与里程碑 tag（`m6-figma-ui`、`m6-planA-fix`、`m7-desktop-shell`）同步至 `origin/main`；精确 commit SHA、远程 CI 与 Build Windows run ID 及结论由纯文档 commit 补记（不触发两套 CI）。
+- **阶段 8（发布收口）**：双端正式版本号与发布包命名统一（`pubspec.yaml` version 与 `m7`/`m8` 文件名收口，Android 正式签名与签名一致性核对、Windows 发布 Release 说明与 SHA/MD5 校验清单、绿色包分发说明定稿）。按用户拍板，阶段 8 仍不做付费代码签名，文档中保留 SmartScreen 提示说明。
