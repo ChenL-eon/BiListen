@@ -36,18 +36,23 @@ class FakePlaybackService implements PlaybackService {
     _controller.add(next);
   }
 
+  Duration lastInitialPosition = Duration.zero;
+
   @override
   Future<void> playTrack(
     TrackRef track, {
     List<TrackRef>? queue,
     AudioQuality? quality,
+    Duration initialPosition = Duration.zero,
   }) async {
+    lastInitialPosition = initialPosition;
     lastPlayTrack = track;
     lastPlayQueue = queue;
     final q = queue ?? <TrackRef>[track];
     final idx = q.indexWhere((e) => e.key == track.key);
     _emit(
       _state.copyWith(
+        position: initialPosition,
         status: PlaybackStatus.playing,
         currentTrack: track,
         queue: q,
@@ -318,8 +323,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    // 标题显示阶段 4b（区别于 4a 与阶段 3 旧包）
-    expect(find.text('BiTing · 阶段 4b'), findsOneWidget);
+    // 标题显示阶段 5（区别于 4b 与更早旧包）
+    expect(find.text('BiTing · 阶段 5'), findsOneWidget);
     expect(firstBvid, isNotEmpty);
     return fakePlayer;
   }

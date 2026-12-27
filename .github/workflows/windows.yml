@@ -9,7 +9,7 @@ on:
 
 jobs:
   windows:
-    name: Windows x64 Release Build (media_kit)
+    name: Windows x64 Release Build (m5 + media_kit)
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -48,8 +48,9 @@ jobs:
             Write-Host "OK: $f"
           }
           Get-ChildItem $rel | ForEach-Object { Write-Host $_.Name }
+          Get-ChildItem $rel -Filter *.dll | ForEach-Object { Write-Host "DLL: $($_.Name)" }
           Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force
-          $zipName = "BiTing-0.1.0-m4b-windows-x64.zip"
+          $zipName = "BiTing-0.1.0-m5-windows-x64.zip"
           $zipFull = Join-Path (Get-Location).Path $zipName
           $relFull = (Resolve-Path $rel).Path
           if (Test-Path $zipFull) { Remove-Item $zipFull -Force }
@@ -63,9 +64,9 @@ jobs:
       - name: Upload Windows zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BiTing-0.1.0-m4b-windows-x64
+          name: BiTing-0.1.0-m5-windows-x64
           path: |
-            BiTing-0.1.0-m4b-windows-x64.zip
+            BiTing-0.1.0-m5-windows-x64.zip
             windows-zip-md5.txt
           if-no-files-found: error
           retention-days: 14

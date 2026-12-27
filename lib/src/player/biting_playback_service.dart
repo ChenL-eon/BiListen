@@ -92,6 +92,7 @@ class BitingPlaybackService implements PlaybackService {
     TrackRef track, {
     List<TrackRef>? queue,
     AudioQuality? quality,
+    Duration initialPosition = Duration.zero,
   }) async {
     _ensureNotDisposed();
     _prefetchCache = null;
@@ -118,7 +119,9 @@ class BitingPlaybackService implements PlaybackService {
       queue: targetQueue,
       startIndex: index,
       quality: quality ?? _state.quality,
-      initialPosition: Duration.zero,
+      initialPosition: initialPosition < Duration.zero
+          ? Duration.zero
+          : initialPosition,
       autoPlay: true,
       allowSkipOnFail: true,
       resetSkipBudget: true,

@@ -29,6 +29,7 @@ class NoopPlaybackService implements PlaybackService {
     TrackRef track, {
     List<TrackRef>? queue,
     AudioQuality? quality,
+    Duration initialPosition = Duration.zero,
   }) async {
     _set(
       PlaybackState(
@@ -36,6 +37,7 @@ class NoopPlaybackService implements PlaybackService {
         currentTrack: track,
         queue: queue ?? <TrackRef>[track],
         queueIndex: 0,
+        position: initialPosition,
         quality: quality ?? _state.quality,
         loopMode: _state.loopMode,
         errorMessage: '当前平台暂未接入音频播放器（Windows 播放将在阶段 4 提供）',

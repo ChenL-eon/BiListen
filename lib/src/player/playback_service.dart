@@ -156,10 +156,12 @@ abstract interface class PlaybackService {
   PlaybackState get currentState;
 
   /// 播放指定稿件；[queue] 不为空时替换当前队列，否则在现有上下文播放。
+  /// [initialPosition] 可选起始播放进度（用于本地历史「断点续播」，默认从 0 开始）。
   Future<void> playTrack(
     TrackRef track, {
     List<TrackRef>? queue,
     AudioQuality? quality,
+    Duration initialPosition = Duration.zero,
   });
 
   Future<void> playPause();

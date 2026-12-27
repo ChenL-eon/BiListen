@@ -228,6 +228,67 @@
     1. 首次 run `51997534853`：PowerShell `@"..."@` 正文顶格截断 YAML `run: |` 块 → YAML 解析错误，job 未创建即失败（run 名显示为 `.github/workflows/windows.yml` 路径）。解法：说明文字移至 `tool/windows_package_note.txt`，CI 用 `Copy-Item` 拷贝。
     2. 第二次 run `51997639790`：`flutter build windows --release` **已成功编出 `biting.exe`**（81.1s），但打包 `run` 脚本内写了中文字符串，Windows PowerShell 5.1 按 ANSI 读无 BOM `.ps1` 把汉字后续引号/括号吞掉报 `Missing closing '}'`。解法：PowerShell `run` 正文改为 **100% 纯 ASCII** 并本地断言 `.isascii()`，中文说明存为 `README.txt` 由 `Copy-Item` 拷入（第三次 run `51998714337` 即编译+打包全绿，随后顺手把压缩 API 规范为 `ZipFile.CreateFromDirectory` 得最终交付 run `51999405799`）。
 
+## 阶段 5：本地资料库与设置持久化（tag `m5-library-settings`）
+
+> 状态：代码与本地测试已完成，本地 APK 已构建核验；已推送公开仓库 `ChenL-eon/BiListen` 触发远程 CI 与 Windows 构建（含 4b+5 备用包）。用户已明确 Windows 端暂时无法实机验证，阶段 4b 的 Windows 实机播放项保持「待补验」不阻塞推进；阶段 5 主交付 Android arm64 正式签名包供真机验收。
+
+### 1. 依赖与范围（均先经用户授权后引入）
+- 新增运行依赖：`drift: 2.36.0`、`drift_flutter: 0.3.1`、`shared_preferences: 2.5.6`；新增 dev 依赖：`drift_dev: 2.36.0`、`build_runner: 2.17.2`。`pubspec.lock` 已同步提交，`test_api` 保持 `0.7.14` 无冲突。
+- **未引入** `package_info_plus`（关于页直接使用现有 `AppInfo` 常量）；**未手动引入** `sqlite3_flutter_libs`（其 `0.6.0+eol` 已官方停更，原生 SQLite 库由 `sqlite3 3.9.4` 构建期原生资产钩子自动捆绑，实测 `flutter test` 环境原生加载 SQLite `3.55.0` 成功）。
+- 纯本地存储红线：**收藏与历史仅存本机 SQLite，游客默认可用，不调 B 站收藏写接口同步，Cookie 绝不写入本库**。未做 UP 主搜索、歌词、视频画面、离线下载、倍速、定时关闭、云同步、SMTC、10 分钟过滤；付费稿件仍仅标「付费/充电专属」不绕过。`AGENTS.md` 未修改。
+
+### 2. 数据层与播放断点架构
+- **drift 表结构（`lib/src/data/db/tables.dart`、`app_database.dart`，schemaVersion = 1，生成文件 `app_database.g.dart` 已入库供 CI/Windows Actions 免 codegen 直接编译）**：
+  - `favorite_items`：主键 `bvid`（按稿件去重，避免多 P 刷爆收藏），字段 `cid`（可空，收藏时所在选集；为空时播放核心自动补第一集）、`title`、`partTitle`、`upName`、`coverUrl`、`durationSec`、`createdAtMs`（按此倒序）。upsert 采用主键冲突更新，取消收藏按 `bvid` 幂等删除。
+  - `history_items`：自增 `id` 主键 + `uniqueKeys` 约束 `{bvid, cid}` 联合唯一（保证同一集只保留最新一条，同时不同分 P 各自成条），字段 `title`、`upName`、`coverUrl`、`durationSec`、`positionSec`（断点秒数）、`playedAtMs`。写入使用 `DoUpdate(..., target: [historyItems.bvid, historyItems.cid])` 事务内 upsert 并自动裁剪超出 500 条的最旧记录（裁剪不改变前端读取稳定性，按 `playedAtMs DESC, id DESC` 排序）。
+- **仓储抽象隔离**：纯 Dart 模型 `FavoriteRecord`/`HistoryRecord`（`toTrackRef()`）+ 接口 `LibraryService` + `DriftLibraryService`（映射 drift 行到纯 Dart 模型）+ `InMemoryLibraryService`。
+  - **测试隔离关键设计**：`libraryServiceProvider` 在 `FLUTTER_TEST=true` 时默认返回 `InMemoryLibraryService`（不订阅 drift 查询流），杜绝旧 `testWidgets` 在 FakeAsync 销毁树时因 drift `markAsClosed` 零时长 Timer 未推进而报 `timersPending`；真实 SQLite 行为由新增普通 `test()` 专项测试（`NativeDatabase.memory()` 内存真库 + 临时 `.sqlite` 文件 close 后重开模拟杀进程）完整覆盖。生产环境（`FLUTTER_TEST` 非 true）走 `driftDatabase(name: 'biting_local')` 文件库。
+- **播放断点接口扩展**：`PlaybackService.playTrack` 新增可选参数 `Duration initialPosition = Duration.zero`（`BitingPlaybackService` 透传给 `_runSession` 的 `initialPosition` 负值归一 0；`NoopPlaybackService`、测试 `FakePlaybackService` 同步签名）。Android `JustAudioEngine`（`setUrl(initialPosition:)`）与 Windows `MediaKitAudioEngine`（`Media.start`）原生支持，无需改引擎层；`initialPosition > 0` 时不使用从头预取的直链缓存（原有逻辑已按 `pos == Duration.zero` 保护）。
+
+### 3. 历史记录器与设置持久化
+- **历史记录器 `PlaybackHistoryRecorder`（`lib/src/features/library/history_recorder.dart`）**：
+  - 挂在播放核心外部订阅 `PlaybackService.stateStream`（不污染 `BitingPlaybackService` 纯 Dart 可测性），在 `BiTingApp` 根组件 `ref.watch(historyRecorderProvider)` 激活，容器销毁 `ref.onDispose` 取消订阅与 Timer 无孤儿定时器。
+  - 起播（进入 `playing` 或切曲目）立即 upsert 一条历史（含断点起播时的初始秒数）；播放中每 **10 秒** 周期 Timer 节流回写一次 `positionSec`；**暂停立即回写**；**切歌时先把上一首最后进度落盘**再写入新曲历史。
+  - 防脏数据与容错：`cid` 为 null 或 `<=0` 时不记录；本会话未 upsert 过的曲目首次写进度走完整 upsert；所有落库 Future 均 `try/catch` 静默兜底，写库失败绝不抛出影响播放；`dispose` 幂等。
+- **设置持久化（`lib/src/data/settings/app_settings.dart`、`settings_providers.dart`）**：
+  - `SharedPreferencesAppSettingsStore` 持久化键 `biting.settings.default_quality` 与 `biting.settings.loop_mode`（存 `enum.name`，未知脏字符串安全回退 `auto`/`list`）。
+  - `AppSettingsController extends AsyncNotifier<AppSettingsData>`（Riverpod 3 规范）：启动读 `SharedPreferences.getInstance()`，在平台插件不可用（如未 mock 旧测试）时降级 `InMemoryAppSettingsStore` 不崩溃；读取完成后把默认音质/循环同步一次到播放核心（若用户在这短暂异步窗口内已手动改过非默认项则不覆盖）。
+  - 设置页修改默认音质/循环、以及**全屏播放页**点击音质 Chip（`quality_chip_*`）或循环按钮（`player_loop_button`），均同时更新播放核心与持久化存储（“无论在哪改都记住”）。
+
+### 4. UI 入口与交互（骨架验收壳，正式视觉留阶段 6 Figma）
+- 首页标题改为 **`BiTing · 阶段 5`**；AppBar 右侧新增三个入口按钮：本地收藏（`home_favorites_button`）、播放历史（`home_history_button`，直接落在历史 Tab）、设置（`home_settings_button`）。
+- **资料库页 `LibraryPage`（`lib/src/features/library/library_page.dart`）**：
+  - 两个子 Tab「本地收藏」「播放历史」（`initialTab` 参数支持首页两个入口分别直达对应 Tab），底部常驻 `MiniPlayerBar`。
+  - 收藏 Tab：按收藏时间倒序、显示封面（带 `errorBuilder` 占位）/标题/UP 主/时长；**点击条目直接起播**（有 `cid` 播该集，无 `cid` 由播放核心自动补第一集），并把当前收藏列表作为队列传入（切下一首可继续播）；行尾红心按钮（`fav_remove_<bvid>`）取消收藏。
+  - 历史 Tab：显示「已播至 mm:ss」；**点击条目从上次进度断点续播**（把当前历史列表作为队列传入；若进度距总时长不足 3 秒视为已基本听完自动从头播，避免起播立即跳下一集）；行尾 X 按钮（`history_delete_<id>`）按自增 id 精准单删；顶部「清空历史」（`clear_history_button`）弹确认框（取消 `cancel_clear_history_button` / 确认 `confirm_clear_history_button`），只清历史不影响收藏。空态给出明确引导文案。
+- **收藏触发点**：
+  - 首页详情弹窗：`play_all_button`/`append_all_button` 下方新增整宽 `detail_favorite_button`（当前正在播本稿件时收藏当前选集 `cid`，否则取第一集 `cid`；按 `bvid` 去重切换收藏/取消，文案实时变为「已收藏本稿件（点击取消）」）。
+  - 全屏播放页：AppBar 新增 `player_favorite_button`（红心填充/描边随收藏态切换，点击切换本地收藏并 SnackBar 轻提示）。
+- **设置页 `SettingsPage`（`lib/src/features/settings/settings_page.dart`）**：默认音质 `settings_quality_<name>`（ChoiceChip）、默认循环模式 `settings_loop_<name>`（ChoiceChip，复用已验证零弃用的 Chip 方案）；队列与缓存说明（队列仅存内存杀进程清空、直链仅内存缓存不做离线下载/磁盘音频缓存）；关于信息（版本 `AppInfo.fullVersion`、包名 `com.biting.app`、音源 B 站 BV 稿件说明、参考开源项目 BiliPod 声明与链接、项目地址 `https://github.com/ChenL-eon/BiListen` 长按可复制）。
+
+### 5. 测试与本地质量门禁
+- `dart format lib test`：通过。
+- `flutter analyze lib test tool`：**No issues found!**（0 issue，UI 统一 `material_ui`，无 `package:flutter/material.dart`）。
+- `flutter test`：**110/110 全部通过**（原 88 项全绿零回归 + 阶段 5 新增 **22 项**）：
+  - `test/library/drift_library_service_test.dart`（**9 项**，真 SQLite）：初始空快照、收藏按 bvid 去重与倒序、cid 可空透传、取消收藏幂等、历史 `(bvid,cid)` upsert 去重、节流回写不打乱排序、超上限裁剪（含 maxCount=500 实测与直查表行数核对）、按 id 单删与清空不影响收藏、**临时磁盘文件关闭重开持久化（模拟杀进程后收藏与断点秒数完整保留）**。
+  - `test/library/history_recorder_test.dart`（**5 项**）：起播立即写与节流回写、暂停/切歌立即落盘、写库异常吞掉与 dispose 幂等停写、无 cid 脏轨迹不误记、`BitingPlaybackService` + `FakeAudioEngine` 真实 `playTrack(initialPosition:)` 下传引擎 `load`（88s 生效、默认仍为 0）。
+  - `test/library/settings_persistence_test.dart`（**4 项**）：默认值与持久化键值读写恢复、未知脏字符串回退、`AppSettingsController` 跨新容器重启恢复并应用到播放核心、用户已手动修改项不被启动恢复覆盖。
+  - `test/library/library_settings_ui_test.dart`（**4 项**，Widget）：首页标题与三入口 + 详情弹窗收藏/取消收藏闭环、资料库收藏列表点击带队列起播与取消收藏、资料库历史断点秒数传入 `playTrack` + 单删 + 清空取消/确认全流程、设置页音质/循环持久化写入 SharedPreferences 与同步播放核心 + 无倍速/歌词/定时关闭/UP 主搜索等红线入口。
+- `dart run tool/smoke_guest.dart`：**SMOKE_RESULT: ALL_PASSED**（真实 B 站接口与音频直链 200/206 防盗链验证通过）。
+
+### 6. 构建与出包核验
+- **本地正式装机 APK（Android arm64，可覆盖安装保留登录）**：`dist/BiTing-0.1.0-m5-library-settings-arm64.apk`（产物固定取自本轮新生成的 `build/app/outputs/flutter-apk/app-release.apk`）。
+  - 大小 **22,637,160 B**；MD5 **`88cf76d256af3cc97cbf8be22bdf2189`**（源文件与 `dist/` 拷贝逐字节一致）。
+  - 包名 `com.biting.app`，版本 `0.1.0`（versionCode 1），应用显示名 `BiTing`。
+  - 签名证书 SHA-256 **`bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**（与 m3/m4a 本地正式包一致，可直接覆盖安装不清 Cookie）。
+  - 原生库：`lib/arm64-v8a/libapp.so`（7,406,552 B）、**`lib/arm64-v8a/libsqlite3.so`（1,762,768 B，已验证 ELF 魔数与 `e_machine=183` EM_AARCH64）**、`libflutter.so` 及 `shared_preferences` 的 `libdatastore_shared_counter.so` 均正常打入。
+  - 包内特征核验（防发旧包）：`libapp.so` 中 UTF-16LE `阶段 5` = True、旧 `阶段 4b` = False；UTF-8 Key `player_favorite_button` / `home_favorites_button` / `home_history_button` / `home_settings_button` / `detail_favorite_button` / `settings_quality_` / `clear_history_button` 全部 = True；dex 中 `com/ryanheise/audioservice/AudioServiceActivity` 保留 = True（R8 keep 生效，后台通知栏可用）。
+  - 本地构建内存排错：首次构建因 4GB 无 swap 下旧堆参数触发 swapless 活锁，清进程后按 `README.md` 排错备忘第 13 条临时低内存参数一次构建成功（原 `android/gradle.properties` 已恢复未改）。
+
+- **Windows 绿色备用包（含 4b `media_kit` 播放 + 5 本地收藏/历史/设置，供后续一次补验）**：通过 GitHub Actions `Build Windows`（`.github/workflows/windows.yml`，job `Windows x64 Release Build (m5 + media_kit)`）在 Windows runner 编译并整目录打包（含 `media_kit`/`libmpv` 与 SQLite 原生 DLL）。
+  - 云端构建已随阶段 5 提交推送触发；run ID、artifact 名与 zip MD5、包内 `sqlite3` DLL 实测文件名在云端出包并下载核验后，以仅修改 `docs/` 的补记提交写入本节（workflow 配置 `paths-ignore` 忽略 `docs/**`，补记不会触发重建，`m5-library-settings` tag 保持指向实际出包 commit 不动）。
+  - 状态声明：**4b 与阶段 5 的 Windows 实机均未验收**（用户当前暂无 Windows 验证环境），本包仅作编译通过与产物完整性核验后的备用包。
+
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
@@ -236,11 +297,11 @@
 - 2026-12-27：用户拍板阶段 4 拆分为 4a（完整队列管理）与 4b（Windows media_kit 播放），Windows 出包采用 GitHub 私有仓库 + Actions 云端编译。完成 4a 代码（5 个队列接口 + QueuePage + 3 处入口）与 14 项新测试（总计 76/76 通过、analyze 0 issue、联网冒烟 ALL_PASSED），构建 `m4a-queue` APK 交付真机验收。
 - 2026-12-27：用户确认阶段 4a 队列管理真机验收全部正常；用户提供已创建的 GitHub 仓库 `https://github.com/ChenL-eon/BiListen.git`，正式进入阶段 4b（Windows `media_kit` 播放 + GitHub Actions 云端编译 Windows 包）。
 - 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED）；推送到公开仓库 `https://github.com/ChenL-eon/BiListen`（复用云主机现有 credential helper，scopes 含 `repo`/`workflow`，无需用户提供新 token），远程 CI 与 Build Windows 均跑通全绿；产出并三重核验 Windows 绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`（MD5 `351916fd67b13a8096251a702f326065`），tag `m4b-windows-playback` 精确指向构建提交 `abd12b5`，交付用户 Windows 实机验收。
+- 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
-## 下一阶段任务包预览（4b 验收通过后进入阶段 5）
-- **当前交付待验收**：阶段 4b Windows `media_kit` 播放（tag `m4b-windows-playback`，首页标题 `BiTing · 阶段 4b`）。用户在 Windows 实机解压 `BiTing-0.1.0-m4b-windows-x64.zip` 双击 `biting.exe` 按验收清单测试，反馈结果后记录验收状态。
-- **阶段 5：本地库与设置（drift 收藏/历史 + 设置持久化，tag 暂定 `m5-library-settings`）**：
-  - 按 pub.dev 最新 stable 引入 `drift`（含 `drift_flutter` 或 `sqlite3_flutter_libs` 按官方当前推荐方案核实）与 `shared_preferences`（先查稳定版本再写 pubspec，遵守依赖白名单先登记后使用）；
-  - 落地已拍板的「**游客默认可用本地收藏/历史，v0.1 本地存储，不调 B 站写收藏接口同步**」（收藏本地视频稿件/选集条目、本地收听历史记录去重与清空）；设置项持久化（默认音质、默认循环模式、默认音量等）；
-  - UI 继续保持干净骨架壳（正式视觉留待阶段 6），阶段 5 前须先向用户确认是否需同时出一份同步 5 功能的新 Android APK 供真机验收。
-- **阶段 6 前必办**：向用户索取 Figma 设计稿链接或截图（UI 唯一权威），未拿到前绝不按个人审美编造视觉风格。
+## 下一阶段任务包预览（阶段 5 真机验收通过后进入阶段 6）
+- **阶段 5 待验收**：Android 本地收藏/历史/断点续播/设置持久化（tag `m5-library-settings`，标题 `BiTing · 阶段 5`）。Windows 包含 4b+5 功能备用，待用户有 Windows 环境时一次补验 4b 播放内核与 5 桌面落盘。
+- **阶段 6：Figma 设计稿还原（UI 唯一权威）**：
+  - **硬前置条件**：开工前必须向用户索取 **Figma 设计稿链接或关键页面截图**（未拿到前绝不按个人审美或第三方风格编造视觉，严禁出现「小宇宙/网易云式简洁」表述）。
+  - 按 Figma 还原首页、详情/选集、全屏播放器、队列页、资料库（收藏/历史）、设置页等页面视觉与交互，保留阶段 2–5 已验收的业务与播放逻辑不动。
+- **阶段 7 / 8（后续）**：Windows 托盘/热键/代码签名与安装包、正式发布。

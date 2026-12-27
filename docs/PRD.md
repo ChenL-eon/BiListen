@@ -115,4 +115,4 @@ BiTing 是一个 **Android + Windows** 双端的音乐播放器，**播放源来
 2. **游客本地收藏与历史**：确认**允许游客使用本地收藏/历史**（本地数据库保存，不调 B 站写接口）；登录用于提升音质上限与展示账号信息。
 3. **UP 主搜索**：确认**暂时不开发搜索 UP 主功能**——v0.1 搜索只做「视频稿件」单列表，不保留 UP 主 Tab，也不写死 `bili_user` 调用（参数调研留档在 `API.md` 2.2 备查）。
 4. **歌词**：确认**歌词功能先不做**（v0.1 不含任何歌词展示与歌词接口调用，二期再评估）。
-5. **GitHub 远程仓库与 CI**：用户暂未创建 GitHub 仓库；`.github/workflows/build.yml` 保留备用，阶段 1/2 在本地 git 管理（打 tag `m1-skeleton`、`m2-auth`），远程 CI 与 push 标记为「待外部验收」。
+5. **GitHub 远程仓库与 CI**：已创建公开仓库 `https://github.com/ChenL-eon/BiListen`；`.github/workflows/build.yml`（静态检查 + 全量测试 + Android arm64 release 编译验证）与 `.github/workflows/windows.yml`（Windows x64 release 绿色 zip 云端构建）均已跑通并持续生效。正式装机 Android 包以本地同签名构建为准（保证覆盖安装签名一致），Windows 包走 Actions 云端产物。

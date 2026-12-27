@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/bili_constants.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/library/library_models.dart';
 import '../../core/utils/format_utils.dart';
 import '../../player/playback_providers.dart';
+import '../library/library_providers.dart';
+import '../settings/settings_providers.dart';
 import 'queue_page.dart';
 
 /// 全屏播放页（阶段 3 功能验收骨架，阶段 6 按 Figma 还原正式视觉）。
@@ -33,6 +36,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final track = state.currentTrack;
+    final trackFav = track == null
+        ? false
+        : ref.watch(isFavoriteProvider(track.bvid));
 
     final totalMs = state.duration.inMilliseconds > 0
         ? state.duration.inMilliseconds
@@ -59,6 +65,42 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         foregroundColor: scheme.onSurface,
         elevation: 0,
         actions: [
+          IconButton(
+            key: const Key('player_favorite_button'),
+            tooltip: trackFav ? '取消收藏' : '收藏当前稿件',
+            onPressed: track == null
+                ? null
+                : () async {
+                    final durSec = state.duration.inSeconds > 0
+                        ? state.duration.inSeconds
+                        : track.durationSec;
+                    await ref
+                        .read(libraryServiceProvider)
+                        .setFavorite(
+                          favorite: !trackFav,
+                          record: FavoriteRecord(
+                            bvid: track.bvid,
+                            cid: track.cid,
+                            title: track.title,
+                            upName: track.upName,
+                            coverUrl: track.coverUrl,
+                            durationSec: durSec,
+                            createdAtMs: DateTime.now().millisecondsSinceEpoch,
+                          ),
+                        );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(trackFav ? '已取消收藏' : '已加入本地收藏'),
+                        duration: const Duration(seconds: 1),
+                      ),
+                    );
+                  },
+            icon: Icon(
+              trackFav ? Icons.favorite : Icons.favorite_border,
+              color: trackFav ? scheme.primary : null,
+            ),
+          ),
           IconButton(
             key: const Key('player_queue_button'),
             tooltip: '播放队列（${state.queue.length}）',
@@ -210,6 +252,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                   LoopMode.shuffle => LoopMode.list,
                                 };
                                 service.setLoopMode(nextMode);
+                                ref
+                                    .read(
+                                      appSettingsControllerProvider.notifier,
+                                    )
+                                    .setLoopMode(nextMode);
                               },
                               icon: Icon(loopIcon, color: scheme.primary),
                             ),
@@ -282,7 +329,14 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                                 label: Text(q.label),
                                 selected: state.quality == q,
                                 visualDensity: VisualDensity.compact,
-                                onSelected: (_) => service.setQuality(q),
+                                onSelected: (_) {
+                                  service.setQuality(q);
+                                  ref
+                                      .read(
+                                        appSettingsControllerProvider.notifier,
+                                      )
+                                      .setDefaultQuality(q);
+                                },
                               ),
                           ],
                         ),

@@ -6,13 +6,17 @@ import '../core/theme/tokens.dart';
 import '../core/utils/format_utils.dart';
 import '../data/bili/bili_providers.dart';
 import '../data/bili/models/bili_models.dart';
+import '../data/library/library_models.dart';
+import '../features/library/library_page.dart';
+import '../features/library/library_providers.dart';
 import '../features/login/auth_controller.dart';
 import '../features/login/qr_login_page.dart';
 import '../features/search/search_controller.dart';
+import '../features/settings/settings_page.dart';
 import '../player/playback_providers.dart';
 import '../widgets/mini_player_bar.dart';
 
-/// 阶段 4b 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
+/// 阶段 5 功能验收首页（非正式 UI；阶段 6 按 Figma 设计稿重做页面结构）。
 class Stage2HomePage extends ConsumerStatefulWidget {
   const Stage2HomePage({super.key});
 
@@ -60,7 +64,39 @@ class _Stage2HomePageState extends ConsumerState<Stage2HomePage> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: Text('${AppInfo.appName} · 阶段 4b')),
+      appBar: AppBar(
+        title: Text('${AppInfo.appName} · 阶段 5'),
+        actions: [
+          IconButton(
+            key: const Key('home_favorites_button'),
+            icon: const Icon(Icons.favorite_border),
+            tooltip: '本地收藏',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const LibraryPage(initialTab: 0),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('home_history_button'),
+            icon: const Icon(Icons.history),
+            tooltip: '播放历史',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const LibraryPage(initialTab: 1),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('home_settings_button'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: '设置',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: const MiniPlayerBar(),
       body: SafeArea(
         child: Column(
@@ -563,6 +599,8 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
           }
 
           final detail = snapshot.data!;
+          final detailTracks = _buildTracks(detail);
+          final detailFav = ref.watch(isFavoriteProvider(detail.bvid));
           return SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,6 +678,50 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: AppTokens.spaceSm),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const Key('detail_favorite_button'),
+                          icon: Icon(
+                            detailFav ? Icons.favorite : Icons.favorite_border,
+                          ),
+                          label: Text(detailFav ? '已收藏本稿件（点击取消）' : '收藏本稿件（本地）'),
+                          onPressed: detailTracks.isEmpty
+                              ? null
+                              : () async {
+                                  final nowPlaying = ref
+                                      .read(playbackServiceProvider)
+                                      .currentState
+                                      .currentTrack;
+                                  var target = detailTracks.first;
+                                  if (nowPlaying != null &&
+                                      nowPlaying.bvid == detail.bvid) {
+                                    for (final t in detailTracks) {
+                                      if (t.cid == nowPlaying.cid) {
+                                        target = t;
+                                        break;
+                                      }
+                                    }
+                                  }
+                                  await ref
+                                      .read(libraryServiceProvider)
+                                      .setFavorite(
+                                        favorite: !detailFav,
+                                        record: FavoriteRecord(
+                                          bvid: target.bvid,
+                                          cid: target.cid,
+                                          title: target.title,
+                                          upName: target.upName,
+                                          coverUrl: target.coverUrl,
+                                          durationSec: target.durationSec,
+                                          createdAtMs: DateTime.now()
+                                              .millisecondsSinceEpoch,
+                                        ),
+                                      );
+                                },
+                        ),
                       ),
                       const Divider(height: AppTokens.spaceLg),
                     ],
