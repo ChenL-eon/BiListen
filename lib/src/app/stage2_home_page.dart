@@ -150,6 +150,7 @@ class HomeDiscoverContent extends ConsumerStatefulWidget {
 
 class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
   final TextEditingController _keywordController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final PageController _bannerController = PageController();
   int _bannerIndex = 0;
@@ -172,13 +173,22 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _keywordController.dispose();
+    _searchFocusNode.dispose();
     _bannerController.dispose();
     super.dispose();
   }
 
   void _submitSearch([String? value]) {
     final kw = (value ?? _keywordController.text).trim();
-    FocusScope.of(context).unfocus();
+    // 关键：对当前持有焦点的节点调 unfocus，才能清空其 enclosingScope 的 _focusedChildren。
+    // 点「搜索」按钮时按钮会先抢走焦点，此时输入框 !hasFocus 调 unfocus 会早退无效；
+    // 而原来对 FocusScope.of(context) 调 unfocus 清的是外层 scope 历史，子路由 pop 返回时
+    // 当前路由 scope 仍会从 _focusedChildren 找回搜索框，导致软键盘自动弹出。
+    if (_searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     if (kw.isEmpty) return;
     ref.read(searchProvider.notifier).search(kw);
   }
@@ -281,24 +291,6 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
               ),
             ),
           ],
-          const SizedBox(width: AppTokens.spaceXs + 2),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppTokens.mintGlowSoft, AppTokens.auroraMint],
-              ),
-              borderRadius: BorderRadius.circular(AppTokens.radiusPill),
-            ),
-            child: const Text(
-              '阶段 6',
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: AppTokens.emeraldDeep,
-              ),
-            ),
-          ),
           const Spacer(),
           IconButton(
             key: const Key('home_favorites_button'),
@@ -355,6 +347,7 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
               ),
               child: TextField(
                 controller: _keywordController,
+                focusNode: _searchFocusNode,
                 textInputAction: TextInputAction.search,
                 onSubmitted: _submitSearch,
                 style: const TextStyle(
@@ -509,7 +502,7 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
         pages.add(
           _BannerCard(
             badge: '最近常听 · 点击续播',
-            title: item.title,
+            title: item.displayTitle,
             subtitle: item.upName ?? '哔哩哔哩音频',
             coverUrl: item.coverUrl,
             startColor: AppTokens.mintGlowSoft,
@@ -523,7 +516,7 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
         pages.add(
           _BannerCard(
             badge: '收藏精选 · 点击播放',
-            title: item.title,
+            title: item.displayTitle,
             subtitle: item.upName ?? '哔哩哔哩音频',
             coverUrl: item.coverUrl,
             startColor: AppTokens.auroraMint,
@@ -592,7 +585,7 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
         itemBuilder: (context, i) {
           final item = history[i];
           return VinylCoverCard(
-            title: item.title,
+            title: item.displayTitle,
             subtitle: item.upName ?? formatDurationSec(item.durationSec),
             coverUrl: item.coverUrl,
             onTap: () => _playHistory(item, history),
@@ -609,7 +602,7 @@ class _HomeDiscoverContentState extends ConsumerState<HomeDiscoverContent> {
         itemBuilder: (context, i) {
           final item = favs[i];
           return VinylCoverCard(
-            title: item.title,
+            title: item.displayTitle,
             subtitle: item.upName ?? '本地收藏',
             coverUrl: item.coverUrl,
             onTap: () => _playFavorite(item, favs),
@@ -1235,7 +1228,10 @@ class _FavoriteAlbumRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final subtitleParts = <String>[
       if (item.upName != null && item.upName!.isNotEmpty) item.upName!,
-      if (item.partTitle != null && item.partTitle!.isNotEmpty) item.partTitle!,
+      if (item.partTitle != null &&
+          item.partTitle!.isNotEmpty &&
+          item.partTitle != item.title)
+        item.title,
       if (item.durationSec > 0) formatDurationSec(item.durationSec),
     ];
     return Material(
@@ -1258,7 +1254,7 @@ class _FavoriteAlbumRow extends StatelessWidget {
           borderRadius: AppTokens.radiusSmPlus,
         ),
         title: Text(
-          item.title,
+          item.displayTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(

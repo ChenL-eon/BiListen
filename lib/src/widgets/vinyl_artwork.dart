@@ -131,7 +131,7 @@ class VinylCoverCard extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.onPlayTap,
-    this.width = 182,
+    this.width = 164,
     super.key,
   });
 
@@ -144,36 +144,42 @@ class VinylCoverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coverSize = width * 0.74;
-    final discSize = width * 0.72;
+    final innerWidth = width - AppTokens.spaceSm * 2;
+    final coverSize = innerWidth * 0.78;
+    final discSize = innerWidth * 0.76;
     final artHeight = math.max(coverSize, discSize) + 4;
 
+    // 参考稿白底圆角卡：独立白卡容器 + 内边距，让绿色播放钮完整落在卡片内部而非悬空在两卡缝隙。
     return SizedBox(
       width: width,
       child: Material(
-        color: AppTokens.transparent,
+        color: AppTokens.cardWhite,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTokens.radiusCover),
+          side: const BorderSide(color: AppTokens.hairline),
+        ),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppTokens.radiusCover),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppTokens.spaceXs),
+            padding: const EdgeInsets.all(AppTokens.spaceSm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  width: width,
+                  width: innerWidth,
                   height: artHeight,
                   child: Stack(
-                    clipBehavior: Clip.none,
+                    clipBehavior: Clip.hardEdge,
                     children: [
                       Positioned(
                         right: 0,
                         top: (artHeight - discSize) / 2,
                         child: Container(
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             shape: BoxShape.circle,
-                            boxShadow: AppTokens.cardShadow,
                           ),
                           child: VinylDisc(
                             size: discSize,
@@ -184,20 +190,12 @@ class VinylCoverCard extends StatelessWidget {
                       Positioned(
                         left: 0,
                         top: (artHeight - coverSize) / 2,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              AppTokens.radiusCover,
-                            ),
-                            boxShadow: AppTokens.coverShadow,
-                          ),
-                          child: BiliCoverImage(
-                            url: coverUrl,
-                            width: coverSize,
-                            height: coverSize,
-                            borderRadius: AppTokens.radiusCover,
-                            iconSize: 36,
-                          ),
+                        child: BiliCoverImage(
+                          url: coverUrl,
+                          width: coverSize,
+                          height: coverSize,
+                          borderRadius: AppTokens.radiusMd,
+                          iconSize: 36,
                         ),
                       ),
                     ],

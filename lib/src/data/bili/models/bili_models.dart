@@ -139,6 +139,7 @@ class EpisodeItem {
     required this.title,
     required this.durationSec,
     required this.index,
+    this.coverUrl,
   });
 
   final String bvid;
@@ -148,6 +149,9 @@ class EpisodeItem {
 
   /// 从 1 开始的展示序号。
   final int index;
+
+  /// 合集单集独立封面（`arc.pic`）；分 P 时为空则回落稿件主封面。
+  final String? coverUrl;
 }
 
 /// 稿件详情（含分 P / 合集 / 付费标记）。
@@ -213,6 +217,7 @@ class VideoDetail {
                   : (arc['title'] as String? ?? title),
               durationSec: (arc['duration'] as num?)?.toInt() ?? 0,
               index: seasonList.length + 1,
+              coverUrl: normalizeImageUrl(arc['pic'] as String?),
             ),
           );
         }
@@ -284,7 +289,19 @@ class VideoDetail {
   final bool isSeason;
   final bool isPay;
 
-  int get firstCid => episodes.isNotEmpty ? episodes.first.cid : 0;
+  /// 当前稿件自身首个分 P 的 cid（供起播自动补 cid 使用）。
+  ///
+  /// 注意：属于 ugc_season 跨稿件合集时，`episodes` 是合集全部剧集（各自有不同 bvid），
+  /// 首项可能属于另一个 BV；因此必须优先取本稿件 `pages` 的 cid，保证 bvid 与 cid 配对。
+  int get firstCid {
+    for (final p in pages) {
+      if (p.cid > 0) return p.cid;
+    }
+    for (final ep in episodes) {
+      if (ep.cid > 0 && ep.bvid == bvid) return ep.cid;
+    }
+    return 0;
+  }
 }
 
 /// DASH 音频候选流。

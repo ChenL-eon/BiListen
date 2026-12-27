@@ -68,9 +68,14 @@ class SearchController extends Notifier<SearchState> {
   @override
   SearchState build() => SearchState.initial();
 
+  /// 搜索代数令牌：每次新搜索自增，旧请求（慢搜索/旧关键词 loadMore）返回时绝不覆盖新词状态。
+  int _searchGeneration = 0;
+
   Future<void> search(String keyword) async {
     final kw = keyword.trim();
-    if (kw.isEmpty || state.isLoading) return;
+    // 不拦截 isLoading：loading 中用户提交新关键词应直接发起新搜索并令旧请求失效。
+    if (kw.isEmpty) return;
+    final gen = ++_searchGeneration;
     state = state.copyWith(
       keyword: kw,
       isLoading: true,
@@ -82,7 +87,7 @@ class SearchController extends Notifier<SearchState> {
       final result = await ref
           .read(contentRepositoryProvider)
           .searchVideos(kw, page: 1);
-      if (!ref.mounted) return;
+      if (!ref.mounted || gen != _searchGeneration) return;
       state = state.copyWith(
         keyword: kw,
         items: result.items,
@@ -92,7 +97,7 @@ class SearchController extends Notifier<SearchState> {
         clearError: true,
       );
     } on BiliApiException catch (e) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || gen != _searchGeneration) return;
       state = state.copyWith(
         isLoading: false,
         hasMore: false,
@@ -100,7 +105,7 @@ class SearchController extends Notifier<SearchState> {
         errorMessage: e.message,
       );
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || gen != _searchGeneration) return;
       state = state.copyWith(
         isLoading: false,
         hasMore: false,
@@ -115,7 +120,7 @@ class SearchController extends Notifier<SearchState> {
     if (kw.isNotEmpty) await search(kw);
   }
 
-  /// 分页加载下一页（带防并发重入锁）。
+  /// 分页加载下一页（带防并发重入锁 + 搜索代数与关键词一致性校验）。
   Future<void> loadMore() async {
     if (state.isLoading ||
         state.isLoadingMore ||
@@ -123,13 +128,18 @@ class SearchController extends Notifier<SearchState> {
         state.keyword.isEmpty) {
       return;
     }
+    final gen = _searchGeneration;
+    final kw = state.keyword;
     state = state.copyWith(isLoadingMore: true);
     final nextPage = state.currentPage + 1;
     try {
       final result = await ref
           .read(contentRepositoryProvider)
-          .searchVideos(state.keyword, page: nextPage);
-      if (!ref.mounted) return;
+          .searchVideos(kw, page: nextPage);
+      // 若加载期间用户换了关键词或触发新搜索，直接丢弃这份旧分页结果。
+      if (!ref.mounted || gen != _searchGeneration || state.keyword != kw) {
+        return;
+      }
       final existingBvids = state.items.map((e) => e.bvid).toSet();
       final merged = [
         ...state.items,
@@ -143,10 +153,14 @@ class SearchController extends Notifier<SearchState> {
         clearError: true,
       );
     } on BiliApiException catch (e) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || gen != _searchGeneration || state.keyword != kw) {
+        return;
+      }
       state = state.copyWith(isLoadingMore: false, errorMessage: e.message);
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || gen != _searchGeneration || state.keyword != kw) {
+        return;
+      }
       state = state.copyWith(isLoadingMore: false);
     }
   }

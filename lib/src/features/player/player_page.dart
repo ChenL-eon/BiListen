@@ -45,6 +45,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
             bvid: track.bvid,
             cid: track.cid,
             title: track.title,
+            partTitle: track.partTitle,
             upName: track.upName,
             coverUrl: track.coverUrl,
             durationSec: durSec,
@@ -313,7 +314,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           children: [
             Expanded(
               child: Text(
-                track.title,
+                track.displayTitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -424,6 +425,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   setState(() => _dragging = false);
                 }
               : null,
+          onChangeCancel: () {
+            // 手势被取消时复位拖拽态且不 seek，避免进度条永久卡在拖拽位置。
+            setState(() => _dragging = false);
+          },
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -4,7 +4,7 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）已完成开发、本地质量门禁与双端 release 出包核验，tag `m6-figma-ui`（本地 commit/tag，待用户实机/桌面验收）**。Android 侧 m1–m3、4a、5 均已真机验收通过；**4b（Windows `media_kit` 播放）与阶段 5 本地库/设置在 Windows 实机尚未验收**——现已回到用户本地 Windows 电脑并拉起阶段 6 Windows 窗口，可在本次交付的 Windows 包上一次性补验。
+- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）已完成开发、Android 首轮真机验收及「方案 A」问题修复与真机复验（Android 侧方案 A 各项真机复验通过）**。Android 侧 m1–m3、4a、5 均已真机验收通过；**4b（Windows `media_kit` 播放）与阶段 5/6 在 Windows 桌面实机尚未完成整体验收**。方案 A 的代码与测试改动**全部保留在本地工作区未 commit、未 push**（用户红线：未经确认不 commit、不 push）。
 - Git 基线：本地分支 `main`；已有 tag `m1-skeleton`~`m5-library-settings`、`m4b-windows-playback` 及本地新 tag `m6-figma-ui`。本地较 `origin/main`（`b8ec04e`）多出：① 未推送的测试环境插件隔离修复 commit `9e47704`；② 阶段 6 UI 提交。**未经用户确认一律不 push**。
 
 ## 各阶段进度
@@ -15,7 +15,7 @@
 - [x] 阶段 4a：完整队列管理（tag `m4a-queue`，2026-12-27 用户反馈「验收全部正常」）
 - [x] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 云端构建（代码/CI/包核验完成，tag `m4b-windows-playback`；**Windows 实机播放待本地补验**）
 - [x] 阶段 5：媒体库与设置（tag `m5-library-settings`，Android 真机验收通过；**Windows 实机本地库/设置持久化待补验**）
-- [x] 阶段 6：参考稿视觉高还原与 Windows 宽屏适配（代码完成、analyze 0 / test 110 全绿、双端 release 出包核验通过，tag `m6-figma-ui`；**待用户验收**）
+- [x] 阶段 6：参考稿视觉高还原与 Windows 宽屏适配（代码完成、analyze 0 / test 110 全绿、双端 release 出包核验通过，本地 tag `m6-figma-ui`；Android 首轮真机验收后执行「方案 A」修复，analyze 0 / test **122/122** 全绿并完成真机复验；**方案 A 改动未 commit、未 push**；Windows 宽屏与播放/本地库桌面整体验收待补验）
 
 ## 阶段 2 已完成实现明细（实测，非估算）
 
@@ -363,7 +363,84 @@
   2. 4b（Windows `media_kit` 出声/切音质/循环/拖动）与阶段 5（Windows 收藏/历史落盘与重启断点续播、默认设置持久化）在本地 Windows 实机的功能补验；
   3. 本地 commit `9e47704` 与阶段 6 提交/tag `m6-figma-ui` **尚未 push 到 GitHub**（等用户确认）。
 
+## 阶段 6 真机验收与方案 A 修复回归（2026-12-27）
+
+### 1. 首轮 Android 真机验收结论（真机 serial `19d39f12`，小米 2410DPN6CC，逻辑宽 384dp）
+- 已通过项：极光渐变与翡翠绿风格还原、个人中心三渐变卡、音质切换（64K）暂停保持与重新播放、循环模式持久化、后台播放与灵动岛/通知栏媒体控制（切歌、进度同步正常）、历史断点续播、无 10 分钟过滤与无红线功能入口、Windows 宽屏侧栏（本地桌面窗口渲染核验）。
+- 首轮暴露问题（用户选定「方案 A」统一修复）：
+  - **P0**：① 跨稿件合集（`ugc_season`，如《宅男》挂载的 373 集老猫合集）补 cid 时错拿合集第 1 集别的 BV 的 cid 配当前 `track.bvid` 请求 playurl，必报 `ERROR(7)`；② 慢响应灌流覆盖（慢长视频 A 解析晚到 `setUrl` 打断已起播的快歌 B）；③ Android 暂停态 seek 后永久卡 `loading`，需连点两次播放钮才恢复。
+  - **P1**：④ 起播失败具体原因被吞成通用兜底文案；⑤ 首页「最近播放」横卡绿播放钮悬空、第 2 张卡播放钮被屏幕右边缘切半；⑥ 多 P/合集队列与播放页标题同质化（拼接主标题截断后全是同一前缀）；⑦ 「我的」页账号卡昵称被挤成「南极...」、副标题截断。
+  - **代码审查顺手修（方案 A 内）**：审查 #1（loading 中暂停再点播放直接播旧引擎流串旧歌）、审查 #3（波浪进度条松手读旧 `widget.value`、系统抢占 `PointerCancel` 可能卡 `_dragging` 或误 seek）、审查 #4（搜索 `loadMore` 旧词分页污染新词、loading 中提交新词被 `isLoading` 拦截吞掉），以及 P2 中首页硬编码「阶段 6」调试角标去除。
+
+### 2. 根因与关键修复决策（不动协议接口、不改 DB schema、零新增依赖）
+- **P0-1 bvid/cid 配对**：`VideoDetail.firstCid` 改为优先取本稿件 `pages` 中首个有效 cid（找不到再匹配 `episodes` 中 `bvid == 当前 bvid` 的项），`_resolveTrackStream` 的 `!track.hasCid` 分支以 `detail.firstCid` 配 `track.bvid` 请求 `playurl`，并补 `partTitle` 与分集时长；`firstCid` 无效时抛 `BiliApiException`。
+- **P0-2 防灌流 + 审查 #1 防串歌**：`BitingPlaybackService` 引入 `_engineLoadQueue` 串行 Future 链与 `_enqueueEngineLoad`（底层 `_engine.load` 执行前再次校验 `sessionId != _epoch || _disposed`）；底层 load 成功被会话采纳后记录 `_loadedTrackKey`（`stop()` 清空）；`play()` 的 `needReload` 增加 `_loadedTrackKey == null || _state.currentTrack?.key != _loadedTrackKey`；`pause()` 打断 `loading` 会话时同时 `++_epoch` 并置 `_loadedTrackKey = null`，确保「切新歌 loading → 暂停 → 再点播放」重新 load 目标新歌而非直接 `_engine.play()` 播旧引擎流。
+- **P0-3 暂停 seek 状态保持**：`just_audio` 的 `setUrl` 在暂停态 seek 重缓冲时会短暂发出 `playing=false` 与 `processingState=buffering`，修复前被误改写业务状态。现双处配合：核心层 `_onEngineEvent` 直接忽略 `buffering` 事件对业务 `PlaybackStatus` 的改写（兼顾 Windows mpv `buffering` 只发不收导致卡 loading 的隐患），`just_audio_engine.dart` 仅在 `ps.playing || !buffering` 时发出 `playingChanged`（缓冲期不误发 `playingChanged(false)` 触发历史回写/暂停态误判）。
+- **P1-4 错误原因透传**：`_formatFailureMessage` 在单首/单曲落 error 分支识别 `BiliApiException` 并直接展示 `failure.message.trim()`（如「未获取到可播放音频地址（请尝试登录或检查稿件权限）」或具体错误码说明），其它异常回落原兜底句；「连续多首均失败」专用文案保留。
+- **P1-6 分集标题与封面**：`TrackRef` 新增可选 `partTitle` 与 `displayTitle`（优先非空分集名、回落主标题）；`EpisodeItem` 新增可选 `coverUrl`（解析合集 `arc.pic`）；详情 `_buildTracks` 的 `title` 存干净主标题、`partTitle` 存各集分集名；队列页、全屏播放页、迷你播放条、通知栏 `MediaItem.title`、收藏与历史记录（复用已有 `part_title` 列，`toTrackRef` 透传，`PlaybackHistoryRecorder` 写入）及资料库/个人中心列表统一使用 `displayTitle`。旧版写入历史的 `title` 列本身为拼接串，重播后自动刷新为干净标题，未重播的旧历史保留原文不做强制迁移。
+- **P1-5 / P1-7 / 角标 / 详情自动定位 / 审查 #3 / 审查 #4**：
+  - `VinylCoverCard` 改为白底细边圆角卡，宽 164dp、内边距 8dp、播放钮收在卡内右下（384dp 宽屏首屏完整放下两张卡，第 3 张露边缘引导横滑）；删掉首页「阶段 6」调试胶囊。
+  - 「我的」页账号卡退出/登录按钮移到头像行下方独立右对齐行，昵称行不再被挤压；副标题精简为 `UID xxx · 本机加密`（保留 `Text('退出登录')` 兼容既有测试）。
+  - 详情弹窗 `_scheduleScrollToCurrent`：优先定位正在播放项，否则定位 `widget.bvid` 所在集并标绿字及「当前稿件 · 时长」（正在播放项以绿底律动图标标识）。
+  - `WaveSeekBar` 改 StatefulWidget：松手 `onChangeEnd` 传实时 `_activeDragValue`；外层 `Listener` 在指针路由层监听 `onPointerCancel`（配合幂等 `_cancelled` 标记触发一次 `onChangeCancel` 并让后续 `onHorizontalDragEnd` 直接清理不 seek），同时保留 `onHorizontalDragCancel` 处理未 accept 时竞技场落败；`player_page.dart` 通过 `onChangeCancel` 复位 `_dragging=false`。依据：Flutter `monodrag.dart` 中进入 `_DragState.accepted` 后 `PointerCancelEvent` 走 `_checkEnd`（`onDragEnd`）而非 `_checkCancel`。
+  - `SearchController` 加 `_searchGeneration` 代数保护：`search` 允许 loading 中提交新词并自增代数使旧响应失效，`loadMore` 捕获 `gen` 与 `keyword` 快照并在返回/catch 前双重校验。
+
+### 3. 自检真实输出（本地 Windows，Flutter 3.50.4）
+- `dart format`（全部改动文件已格式化）：无残留未格式化文件（最后一次单文件复跑 `Formatted 1 file (0 changed)`）。
+- `flutter analyze`：`No issues found! (ran in 5.5s)`（0 issue）。
+- `flutter test`：`00:09 +122: All tests passed!`（基线 110 项 + 新增 12 项回归测试，覆盖合集 firstCid 配对、迟到响应防灌流、loading 中暂停再播放不串旧歌、暂停态 buffering 不改状态、错误原因透传、partTitle 透传与历史记录、详情自动定位 widget、WaveSeekBar 松手实时值与 cancel 不误 seek、搜索竞态 2 项）。
+- 测试基建踩坑备忘（已解决并记录）：`testWidgets` 末尾须先 `await tester.pumpWidget(const SizedBox.shrink())` 卸载组件树取消 `StreamProvider` 订阅，再 `await fakePlayer.dispose()`，否则 `close()` Future 永久挂起且 FakeAsync 超时无法触发。
+
+### 4. 新 APK 构建、重签与装机核验
+- 构建：`android/gradle.properties` 临时追加 `kotlin.incremental=false`（`try/finally` 出包后强制还原，git 零污染），删除旧 `app-release.apk` 后执行 `flutter build apk --release --target-platform android-arm64`，88s 构建成功（libsqlite3 命中本地 hook 缓存 `.dart_tool/hooks_runner/shared/sqlite3` 无需联网下载）。
+- 重签：用云机 keystore `E:\DevTools\cloud-debug.keystore`（alias `androiddebugkey`）重签，`apksigner verify --print-certs` 核证书 SHA-256 = **`bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**（与手机原装机包一致，支持 `install -r` 免卸载覆盖保 Cookie/收藏/历史）。
+- 产物：`dist/BiTing-0.1.0-m6-fixA-arm64-signed.apk`（未签名备份 `dist/BiTing-0.1.0-m6-fixA-arm64.apk`）；大小 **22,936,091 B**；MD5 **`e2dded9143f57c0e4af4b3a794f66522`**。包内 `lib/arm64-v8a/libapp.so` 字节序列核验：UTF-16LE `'当前稿件'` = **True**，UTF-8/UTF-16LE `'阶段 6'` 均为 **False**。
+- 装机：`adb -s 19d39f12 install -r` 覆盖成功（`lastUpdateTime` 从 `19:55:11` 更新为 `20:56:00`），未卸载，登录态「南极冰墙之主 / UID 351562667」、Cookie、本地收藏（1 条）与历史完整保留。
+
+### 5. 真机复验结果（逐项实测，证据截图在 `.refs/m6_acceptance/fix_*.jpg`）
+- **P0-1 跨稿件合集快捷起播（PASS）**：搜索 `miku` 点《【老猫说】那个娶了初音未来的日本宅男…》（08:32）卡片「立即播放首集」（修复前必报 `ERROR(7)`），实测 `state=PLAYING(3)`、`error=null`、AudioTrack `state:started` 出声，总时长显示 `08:31`（约 511s，证实配的是该稿件自身第一集 cid 而非合集第 1 集《女尻评选》的 610s）；详情弹窗点第 55 集也正常以 `PLAYING(3)` 起播。
+- **P0-2 慢响应灌流防护（PASS）**：对第 1 条 1:45:28 合集 A 与第 3 条 04:30 短曲 B2 以 120ms 间隔交错连点 3 轮，随后 11 秒内多次读取 BiTing MediaSession，标题始终锁定 B2（`…勇士视角 把大家都给mikumiku掉`），`position` 按 `206 → 3245 → 6246 → 9446` 每 3s 稳定增长，未被迟到的 A 覆盖或打断。（注：复验中曾因测试脚本在桌面/软键盘遮挡下盲点固定坐标出现无效点击，改用显式 `am start` 与实时 XML bounds 点击后干净复测通过。）
+- **P0-3 暂停态 seek 后单次恢复（PASS）**：播放中点暂停 → `state=PAUSED(2)` 且 position 两次不增长；暂停态点击波浪进度条 x=990（约 71%）→ 2s 后 `position=192533` 且保持 `state=PAUSED(2)`，再过 2s 仍 `PAUSED(2), position=192533` 不卡 loading，UI 中央为纯黑底白色播放三角无转圈弧、时间显示 `03:13`；**只点一次**中央播放钮 → 1.5s 后 `PLAYING(3), position=192533`，3.5s 后 `position=195542` 持续增长。
+- **审查 #1 loading 中暂停再播不串旧歌（PASS）**：旧歌播放中点新歌 C《【4K珍藏】TOP10》后 100ms 点迷你播放条暂停 → 状态变 `PAUSED(2)`（metadata 已指向 C）；再点一次播放 → 5s/8s 均为 `PLAYING(3)` 且播放标题是 C 而非旧歌，position 从 `5072` 增至 `8073`（后续持续播至 02:58 以上）。
+- **P1-5 首页横卡与角标（PASS）**：冷启动首页「阶段 6」角标消失（XML 与截图均无）；「最近播放」横卡宽精确 `164dp`（物理宽 615px），第 1、2 张白底圆角卡完整在屏内（第 2 张右边界 `x=1320 < 1440`），绿播放钮完整收在卡内右下，第 3 张仅露边缘。
+- **P1-6 队列/播放页/历史分集名与分集封面（PASS）**：从详情选集后队列页各集标题各不相同（如《游戏史上20位最强“…》《GTAOL迟到11年的…》《最玉足的一集…》等），且每集各自封面缩略图独立显示；播放页/通知栏显示对应分集名；历史列表新写入的第 55 集标题直接显示分集名《日本宅男的新晋圣地…》（未重播的旧版拼接 title 记录保留原文）。测试后已将临时 373 首待播队列清空至仅剩当前 1 首。
+- **P1-7 「我的」页账号卡（PASS）**：完整显示昵称「南极冰墙之主」+「B站账号」胶囊，副标题 `UID 351562667 · 本机加密` 完整，「退出登录」独立行右对齐无挤压。
+- **详情自动定位与「当前稿件」标识（PASS）**：打开 373 集跨稿件合集弹窗自动滚到第 52–58 集而非第 1 集；播放其它 BV 时打开该详情，第 54 行精确显示绿字标题与 `当前稿件 · 08:32`。
+- **稳定性与孤儿检查（PASS）**：安装修复包后 `logcat` 检查无 `FATAL EXCEPTION`、`ANR in com.biting.app` 或异常退出；测试后 PC 端 `flutter_tester.exe` 计数为 **0**、`dart.exe`/`dartaotruntime.exe` 残留进程为 **0**（仅 1 个正常 Gradle daemon），手机 `/sdcard` 测试临时 XML 已清理；手机息屏超时原值即 `600000`ms，无净修改。当前手机正在正常播放《【4K珍藏】一口气听初音未来TOP10神曲！！！》。
+- **未在真机主动造错验证（如实标注）**：P1-4 起播失败原因文案透传已通过离线单测与代码审查验证，但真机复验时未主动开启飞行模式断网或构造付费/充电失败，标为**真机未造错实测**；审查 #3 的「真实来电/系统手势抢占 `PointerCancel` 不误 seek」已由离线 widget 测试模拟验证，真机未模拟系统来电打断，标为**真机未模拟来电实测**。
+
+### 6. 未纳入方案 A 的遗留项与本轮新观察（均未改动代码）
+- 审查 #7（Windows mpv 自然播完可能连跳）、审查 #8（收藏 toggle 无 try/catch）、P2 的 `audio_handler` loading 映射闪通知栏、封面偶发占位无重试：**本轮未修，未扩大范围**。
+- **搜索提交后返回首页自动弹键盘（原新发现 P2，已于 fixA2 修复）**：首页点击「搜索」按钮发起搜索后，子页面返回首页时搜索框恢复焦点导致软键盘自动弹出遮挡部分结果。用户拍板顺手修掉，已在 fixA2 中修复并通过单测与真机复验（详见下方「### 7. 方案 A 追加修复」）。
+- Windows 桌面端 4b（`media_kit` 播放/切音质/循环）、5（收藏/历史/设置落盘）与 6（宽屏布局实机交互）在本地 Windows 的完整功能验收**仍待补验**。
+- **Git 状态**：方案 A 全部 lib/test 改动与本次 `docs/PROGRESS.md` 更新均为**未提交工作区改动**；本地 commit `9e47704`、`ae3c7d5`（tag `m6-figma-ui`）均未 push，`origin/main` 仍在 `b8ec04e`；`windows/flutter/generated_plugin_registrant.cc/.h` 与 `generated_plugins.cmake` 仍仅为原有 CRLF 差异未提交未还原。**未经用户明确确认不 commit、不 push。**
+
+### 7. 方案 A 追加修复：搜索提交后释放焦点防返回弹键盘（fixA2，用户拍板顺手修）
+- **根因（查 Flutter 3.50.4 `focus_manager.dart` 源码确认，非简单漏写 unfocus）**：
+  1. 原 `_submitSearch` 第 181 行写的是 `FocusScope.of(context).unfocus()`。而 `FocusScope.of(context)` 返回的是 `FocusScopeNode`（自身继承 `FocusNode`），对它调 `unfocus()`（`focus_manager.dart:925-945`）内部取的是它的 `enclosingScope`（**外层**作用域）并清空外层的 `_focusedChildren`，**当前路由 `FocusScopeNode` 自己记录的 `_focusedChildren`（含搜索框）并未清空**。子路由 push/pop 返回时路由 scope 恢复焦点，又从 `_focusedChildren` 找回搜索框，软键盘随之弹出。
+  2. 点击 `FilledButton`「搜索」按钮时，按钮自身会先抢走焦点。若只对输入框调 `unfocus()`，因输入框已 `!hasFocus` 会在 `focus_manager.dart:922` 直接早退，不会清理当前 scope 的焦点历史。
+- **最小复现（先写测试、改码前跑出红）**：新增 `test/regression/search_focus_regression_test.dart`（2 个 widget 测试：点「搜索」按钮、键盘 `onSubmitted` 两条提交路径后进入设置子路由再 `pageBack` 返回，断言搜索框不重新持有焦点且能再次手动聚焦、关键词保留）。改码前运行：点「搜索」按钮路径**失败**，实测点击后当刻 `focused=false`（焦点被按钮抢走），但从子路由返回后 `searchFieldHasFocus` 变为 **`true`**（`Expected: false / Actual: <true>`），精确复现线上问题。
+- **修复内容（仅改 1 个 lib 文件，不动业务/协议/播放/DB）**：
+  - `lib/src/app/stage2_home_page.dart`：`_HomeDiscoverContentState` 持有 `_searchFocusNode`（传给 `TextField.focusNode` 并在 `dispose` 释放）；`_submitSearch` 中当 `_searchFocusNode.hasFocus` 为真时调用 `_searchFocusNode.unfocus()`，否则调用 `FocusManager.instance.primaryFocus?.unfocus()`（处理按钮已抢焦点的情形）。两种情况都会清空输入框/按钮所在**当前页面 scope** 的 `_focusedChildren` 并把焦点落在该 scope 自身（非 `EditableText`，不弹键盘）。
+- **自检真实输出**：
+  - `dart format`：已格式化全部改动与新增测试文件。
+  - `flutter analyze`：`No issues found! (ran in 5.2s)`（0 issue）。
+  - `flutter test`（最终代码全量复跑）：`00:12 +124: All tests passed!`（原 122 项 + 新增 2 项焦点回归测试，共 124/124 全绿）。
+- **出包、重签与免卸载装机核验**：
+  - 按 README 排错 14 备份 `android/gradle.properties`、临时追加 `kotlin.incremental=false` 后执行 `flutter build apk --release --target-platform android-arm64`，67.3s 构建成功，`try/finally` 已还原 `gradle.properties`（`git status --short android/gradle.properties` 为空）。
+  - 云机 keystore 重签：`apksigner verify --print-certs` 证书 SHA-256 = **`bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**；新签名包 `dist/BiTing-0.1.0-m6-fixA2-arm64-signed.apk`（未签名备份 `dist/BiTing-0.1.0-m6-fixA2-arm64.apk`），大小 **22,936,091 B**，MD5 **`d65511398f44e4783fd900f798f4a00a`**（区别于旧 fixA 包 `e2dded91...`）。**以此 fixA2 包为当前最新有效包，旧 fixA 包不再代表手机现状。**
+  - `adb -s 19d39f12 install -r` 覆盖成功（`lastUpdateTime` 变为 `2026-12-27 21:19:02`），未卸载，Cookie 登录态与本地数据保留。
+- **真机复验结果（全部 PASS，截图 `fix_21_after_search_btn.jpg`、`fix_22_focus_fixed_final.jpg`、`fix_23_ime_search_non_empty.jpg`）**：
+  - 手动点搜索框：`mInputShown=true`（键盘正常弹出），输入 `miku` 正常显示。
+  - 点「搜索」按钮：搜索正常执行出列表，收起键盘 `mInputShown=false`，EditText `text='miku'`、`focused=false`。
+  - 设置子路由 push 再 BACK 返回：`mInputShown=false`、`focused=false`、`text='miku'`（不再自动弹键盘）；切「我的」Tab 再切回「首页」：同样 `mInputShown=false`、`focused=false`。
+  - 打开搜索结果详情 BottomSheet 再点「关闭」：`mInputShown=false`、`focused=false`。
+  - 键盘 `onSubmitted`（非空关键词 `luka`）：一次回车提交搜索并收起键盘，`text='luka'`、`focused=false`；进设置子页再返回仍 `text='luka'`、`focused=false`、`mInputShown=false`（注：测试中若 `miku` 处于拼音输入法未上屏 composing 态，直接回车会先触发输入法清词/上屏，属输入法自身行为，已用 `luka` 确认非空提交链路无问题）。
+  - 稳定性：logcat `FATAL EXCEPTION` / `ANR in com.biting.app` 计数 **0**；PC `flutter_tester` = **0**、`dart`/`dartaotruntime` = **0**；手机 `/sdcard/h_ui.xml` 已清理。所有改动继续保留在本地工作区**未 commit、未 push**。
+
 ## 变更日志
+- 2026-12-27：用户拍板顺手修复「搜索提交后子页面返回软键盘自动弹出」P2 交互问题。根因为原 `FocusScope.of(context).unfocus()` 仅清外层 scope 历史、且按钮点击抢走焦点使输入框 `unfocus` 早退；改为对当前持有焦点的节点（`_searchFocusNode` 或 `primaryFocus`）调用 `unfocus()` 清空当前页面 scope 的 `_focusedChildren`。新增 2 项焦点回归测试（改前复现红、改后绿），`analyze` 0 issue、`test` 124/124 全绿；重打 arm64 并用云机证书重签 `BiTing-0.1.0-m6-fixA2-arm64-signed.apk`（MD5 `d65511398f44e4783fd900f798f4a00a`）覆盖装机，真机复验按钮/键盘提交后手动点框正常弹键盘、进出设置/详情/切 Tab 均不再自动弹键盘。**未 commit、未 push**。
+- 2026-12-27：完成阶段 6 Android 首轮真机验收并针对用户选定的「方案 A」（P0 三项 + P1 四项 + 审查 #1/#3/#4 顺手修 + 去「阶段 6」角标）完成修复与回归测试；`analyze` 0 issue、`test` 122/122 全绿（新增 12 项回归测试）；重打 arm64 release 并用云机证书重签（`bc17aba4...`）`install -r` 免卸载装机，真机复验 P0-1/P0-2/P0-3、审查 #1、横卡/账号卡/队列分集名/详情自动定位全部通过，无崩溃 ANR 与孤儿进程残留。所有改动保留在本地工作区**未 commit、未 push**，待用户拍板。
 - 2026-12-27：用户在本地 Windows 电脑提供两张音乐 App 参考稿截图并拍板「参照这个风格，拿到 Figma 直接写，然后你自己适配一下 windows 端」（豁免计划确认）。完成阶段 6 全页面 UI 与宽屏桌面适配（tokens 极光翡翠绿体系、黑胶组件、波浪进度条、桌面侧栏与全宽控制台、个人中心页；不动业务/协议/播放/DB 逻辑、零新增依赖）；修复 `ListTile` 背景包裹断言与 450ms 转场临界；`analyze` 0 issue、`test` 110/110 全绿；本机 Windows release 成功并实拉窗口截图核验，解决 Kotlin 增量缓存 `FilePageCache` bug 与 GitHub so 下载代理问题后标准单 ABI arm64 APK 出包核验通过（如实记录本机 debug 证书与云机不同）。提交本地 commit 并打本地 tag `m6-figma-ui`（未 push，待用户确认）。
 - 2026-12-27：用户确认阶段 5 Android 真机验收完毕（通过）；拍板阶段 6 计划转到用户本地电脑开发，当前任务暂停等待用户通知；已将交接状态同步 GitHub `main`（`docs/` 提交，`m5-library-settings` tag 保持指向出包提交 `f41a31b` 不动）。
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。

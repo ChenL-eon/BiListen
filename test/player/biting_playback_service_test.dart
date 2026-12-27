@@ -107,6 +107,9 @@ class FakeAudioEngine implements AudioEngine {
   void emitCompleted() {
     _controller.add(EngineEvent.completed());
   }
+
+  /// 测试直接注入原始引擎事件（如缓冲开始/结束、播放状态事件序列）。
+  void emitEvent(EngineEvent event) => _controller.add(event);
 }
 
 Map<String, dynamic> loadFixture(String name) => Map<String, dynamic>.from(
@@ -524,5 +527,199 @@ void main() {
     await s.dispose();
     expect(engine.disposed, isTrue);
     expect(BiliApiException.friendlyMessage(-404), isNotEmpty);
+  }, timeout: timeout);
+
+  test('跨稿件合集 cid 未知时按当前 bvid 补自身 pages 的 cid，绝不拿合集首集 cid 错配', () async {
+    final engine = FakeAudioEngine();
+    final playurlUris = <Uri>[];
+    final adapter = FakeHttpClientAdapter((options) async {
+      final path = options.uri.path;
+      if (options.uri.host == 'www.bilibili.com') {
+        return rawResponse(
+          '<html/>',
+          setCookies: <String>['buvid3=B3; Domain=.bilibili.com; Path=/'],
+        );
+      }
+      if (path.contains('/finger/spi')) {
+        return jsonResponse({
+          'code': 0,
+          'data': {'b_4': 'B4'},
+        });
+      }
+      if (path.contains('/nav')) return jsonResponse(loadFixture('nav.json'));
+      if (path.endsWith('/view')) {
+        final fixture = loadFixture('view.json');
+        final data = Map<String, dynamic>.from(fixture['data'] as Map);
+        data['bvid'] = 'BV_ZHAI';
+        data['title'] = '那个娶了初音未来的日本宅男';
+        data['cid'] = 555001;
+        data['pages'] = [
+          {'cid': 555001, 'page': 1, 'part': '宅男正片', 'duration': 512},
+        ];
+        data['ugc_season'] = {
+          'title': '373集游戏杂谈合集',
+          'sections': [
+            {
+              'title': '默认',
+              'episodes': [
+                {
+                  'bvid': 'BV_OTHER',
+                  'cid': 111111,
+                  'title': '游戏史上20位评选（别的稿件）',
+                  'arc': {
+                    'title': '游戏史上20位评选',
+                    'duration': 610,
+                    'pic': 'https://i0.hdslb.com/other.jpg',
+                  },
+                },
+                {
+                  'bvid': 'BV_ZHAI',
+                  'cid': 555001,
+                  'title': '那个娶了初音未来的日本宅男',
+                  'arc': {
+                    'title': '那个娶了初音未来的日本宅男',
+                    'duration': 512,
+                    'pic': 'https://i0.hdslb.com/zhai.jpg',
+                  },
+                },
+              ],
+            },
+          ],
+        };
+        return jsonResponse({'code': 0, 'data': data});
+      }
+      if (path.contains('/playurl')) {
+        playurlUris.add(options.uri);
+        final fixture = loadFixture('playurl.json');
+        final data = Map<String, dynamic>.from(fixture['data'] as Map);
+        return jsonResponse({'code': 0, 'data': data});
+      }
+      return jsonResponse({'code': 0, 'data': {}});
+    });
+    final repo = ContentRepository(
+      buildFakeClient(adapter),
+      riskRetryDelay: Duration.zero,
+    );
+
+    final detail = await repo.videoDetail('BV_ZHAI');
+    expect(detail.episodes.length, 2);
+    expect(detail.episodes.first.bvid, 'BV_OTHER');
+    // 合集第 1 集是别的 BV 的 cid=111111，但本稿件 firstCid 必须取自身 pages 的 555001
+    expect(detail.firstCid, 555001);
+
+    final s = buildService(engine, repo);
+    await s.playTrack(const TrackRef(bvid: 'BV_ZHAI', title: '那个娶了初音未来的日本宅男'));
+
+    expect(playurlUris, isNotEmpty);
+    final lastReq = playurlUris.last;
+    expect(lastReq.queryParameters['bvid'], 'BV_ZHAI');
+    expect(lastReq.queryParameters['cid'], '555001');
+    expect(s.currentState.status, PlaybackStatus.playing);
+    expect(s.currentState.currentTrack?.cid, 555001);
+  }, timeout: timeout);
+
+  test('慢响应 A 迟到绝不灌进引擎覆盖已起播的快响应 B', () async {
+    final engine = FakeAudioEngine();
+    final env = buildOfflineBiliEnv(playurlDelaysMs: const {'BV_SLOW': 350});
+    final s = buildService(engine, env.repo);
+
+    final slowFuture = s.playTrack(
+      const TrackRef(bvid: 'BV_SLOW', cid: 101, title: '慢歌A'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    await s.playTrack(const TrackRef(bvid: 'BV_FAST', cid: 202, title: '快歌B'));
+
+    expect(s.currentState.currentTrack?.bvid, 'BV_FAST');
+    expect(s.currentState.status, PlaybackStatus.playing);
+
+    // 等慢 A 接口返回并走完它的会话循环
+    await slowFuture;
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+
+    expect(
+      engine.loads.where((l) => l.tag.startsWith('BV_SLOW')).length,
+      0,
+      reason: '过期的慢会话 A 绝不能调用底层引擎 load 污染快会话 B',
+    );
+    expect(engine.loads.last.tag, 'BV_FAST:202');
+    expect(s.currentState.currentTrack?.bvid, 'BV_FAST');
+    expect(s.currentState.status, PlaybackStatus.playing);
+  }, timeout: timeout);
+
+  test('loading 中被暂停后再点播放重新装载当前目标曲目，不直接播旧引擎流串歌', () async {
+    final engine = FakeAudioEngine();
+    final env = buildOfflineBiliEnv(playurlDelaysMs: const {'BV_Y': 250});
+    final s = buildService(engine, env.repo);
+
+    await s.playTrack(const TrackRef(bvid: 'BV_X', cid: 11, title: '旧歌X'));
+    expect(s.currentState.status, PlaybackStatus.playing);
+    expect(engine.loads.last.tag, 'BV_X:11');
+    final playCallsAfterX = engine.playCalls;
+
+    // 切到慢歌 B（处于协议解析 loading 阶段）后立刻暂停，再点播放
+    final loadingB = s.playTrack(
+      const TrackRef(bvid: 'BV_Y', cid: 22, title: '新歌Y'),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(s.currentState.status, PlaybackStatus.loading);
+
+    await s.pause();
+    expect(s.currentState.status, PlaybackStatus.paused);
+
+    final resume = s.play();
+    await Future.wait([loadingB, resume]);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+
+    expect(
+      engine.loads.last.tag,
+      'BV_Y:22',
+      reason: '重播必须 load 当前目标 B 的流而非直接 play 旧歌 X',
+    );
+    expect(s.currentState.currentTrack?.bvid, 'BV_Y');
+    expect(s.currentState.status, PlaybackStatus.playing);
+    expect(engine.playCalls, greaterThan(playCallsAfterX));
+  }, timeout: timeout);
+
+  test('暂停态 seek 触发缓冲事件流始终保持 paused，点一次 playPause 即恢复 playing', () async {
+    final engine = FakeAudioEngine();
+    final env = buildOfflineBiliEnv();
+    final s = buildService(engine, env.repo);
+
+    await s.playTrack(const TrackRef(bvid: 'BV_SEEK', cid: 33, title: '可拖曲'));
+    await s.pause();
+    expect(s.currentState.status, PlaybackStatus.paused);
+
+    // 复现真机 ExoPlayer 暂停态 seek 的事件序列
+    engine.emitEvent(EngineEvent.buffering(true));
+    engine.emitEvent(EngineEvent.playingChanged(false));
+    engine.emitPosition(const Duration(seconds: 164));
+    engine.emitEvent(EngineEvent.buffering(false));
+    engine.emitEvent(EngineEvent.playingChanged(false));
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(s.currentState.status, PlaybackStatus.paused);
+    expect(s.currentState.position.inSeconds, 164);
+
+    await s.playPause();
+    await Future<void>.delayed(Duration.zero);
+    expect(s.currentState.status, PlaybackStatus.playing);
+
+    // 播放中发生网络缓冲也不改业务状态，避免通知栏/按钮闪 loading
+    engine.emitEvent(EngineEvent.buffering(true));
+    await Future<void>.delayed(Duration.zero);
+    expect(s.currentState.status, PlaybackStatus.playing);
+  }, timeout: timeout);
+
+  test('起播失败透传 BiliApiException 具体原因而非一刀切通用兜底文案', () async {
+    final engine = FakeAudioEngine();
+    final env = buildOfflineBiliEnv(playurlForceCode: const {'BV_ERR': -62002});
+    final s = buildService(engine, env.repo);
+
+    await s.playTrack(const TrackRef(bvid: 'BV_ERR', cid: 44, title: '报错曲'));
+
+    expect(s.currentState.status, PlaybackStatus.error);
+    expect(s.currentState.errorMessage, isNotNull);
+    expect(s.currentState.errorMessage, contains('-62002'));
   }, timeout: timeout);
 }

@@ -98,7 +98,7 @@ class MiniPlayerBar extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                track.title,
+                                track.displayTitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -270,7 +270,7 @@ class MiniPlayerBar extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            track.title,
+                            track.displayTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -544,6 +544,7 @@ class MiniPlayerBar extends ConsumerWidget {
             bvid: track.bvid,
             cid: track.cid,
             title: track.title,
+            partTitle: track.partTitle,
             upName: track.upName,
             coverUrl: track.coverUrl,
             durationSec: state.duration.inSeconds > 0

@@ -53,6 +53,7 @@ class PlaybackHistoryRecorder {
       bvid: t.bvid,
       cid: t.cid!,
       title: t.title,
+      partTitle: t.partTitle,
       upName: t.upName,
       coverUrl: t.coverUrl,
       durationSec: t.durationSec > 0 ? t.durationSec : s.duration.inSeconds,

@@ -275,7 +275,7 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                           itemBuilder: (context, i) {
                             final item = favs[i];
                             return VinylCoverCard(
-                              title: item.title,
+                              title: item.displayTitle,
                               subtitle: item.upName ?? '哔哩哔哩音频',
                               coverUrl: item.coverUrl,
                               onTap: () => unawaited(_playFavorite(item)),
@@ -299,7 +299,7 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppTokens.spaceXs),
                       child: _TrackLineCard(
-                        title: item.title,
+                        title: item.displayTitle,
                         subtitle: _subtitle(
                           item.upName,
                           item.positionSec > 0
@@ -377,7 +377,7 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                     const SizedBox(height: AppTokens.spaceXs),
                     Text(
                       profile != null
-                          ? 'UID ${profile.mid} · Cookie 仅加密存于本机'
+                          ? 'UID ${profile.mid} · 本机加密'
                           : '无需登录即可使用收藏与历史记录',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -389,27 +389,33 @@ class _ProfileViewState extends ConsumerState<ProfileView> {
                   ],
                 ),
               ),
-              if (!auth.isInitializing)
-                const SizedBox(width: AppTokens.spaceSm),
-              if (!auth.isInitializing)
-                profile != null
-                    ? TextButton(
-                        onPressed: () =>
-                            ref.read(authStateProvider.notifier).logout(),
-                        child: const Text('退出登录'),
-                      )
-                    : FilledButton.tonal(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<bool>(
-                              builder: (_) => const QrLoginPage(),
-                            ),
-                          );
-                        },
-                        child: const Text('扫码登录'),
-                      ),
             ],
           ),
+          if (!auth.isInitializing)
+            Padding(
+              padding: const EdgeInsets.only(top: AppTokens.spaceXs),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  profile != null
+                      ? TextButton(
+                          onPressed: () =>
+                              ref.read(authStateProvider.notifier).logout(),
+                          child: const Text('退出登录'),
+                        )
+                      : FilledButton.tonal(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<bool>(
+                                builder: (_) => const QrLoginPage(),
+                              ),
+                            );
+                          },
+                          child: const Text('扫码登录'),
+                        ),
+                ],
+              ),
+            ),
           if (auth.notice != null && auth.notice!.isNotEmpty) ...[
             const SizedBox(height: AppTokens.spaceSm),
             Align(

@@ -58,6 +58,12 @@ class BitingPlaybackService implements PlaybackService {
   /// 当前已加载进引擎的直链信息（仅内存，不持久化，不进数据库）。
   StreamInfo? _activeStream;
 
+  /// 最近一次成功 load 进引擎的曲目 key：防止 loading 中暂停再点播放时误播旧引擎流（串歌）。
+  String? _loadedTrackKey;
+
+  /// 引擎 load 串行队列：并发慢响应解析即使先后返回，也绝不交叉并发调用底层 setUrl。
+  Future<void> _engineLoadQueue = Future<void>.value();
+
   /// 会话代数令牌：切歌/stop/dispose 自增，使旧会话循环与慢响应立即失效。
   int _epoch = 0;
 
@@ -85,6 +91,34 @@ class BitingPlaybackService implements PlaybackService {
     if (_disposed) return;
     _state = next;
     _stateController.add(_state);
+  }
+
+  /// 将底层引擎 load 排入串行队列；轮到执行时若会话代数已过期则直接丢弃，绝不污染引擎。
+  Future<void> _enqueueEngineLoad({
+    required int sessionId,
+    required StreamInfo stream,
+    required Duration initialPosition,
+    required String tag,
+  }) {
+    final completer = Completer<void>();
+    _engineLoadQueue = _engineLoadQueue.catchError((_) {}).then((_) async {
+      if (sessionId != _epoch || _disposed) {
+        completer.complete();
+        return;
+      }
+      try {
+        await _engine.load(
+          url: stream.url,
+          headers: stream.headers,
+          initialPosition: initialPosition,
+          tag: tag,
+        );
+        if (!completer.isCompleted) completer.complete();
+      } catch (e) {
+        if (!completer.isCompleted) completer.completeError(e);
+      }
+    });
+    return completer.future;
   }
 
   @override
@@ -149,6 +183,8 @@ class BitingPlaybackService implements PlaybackService {
     // 直链临期/过期或处于 error、completed 状态时，从对应位置重新解析起播，实现无缝恢复。
     final needReload =
         _activeStream == null ||
+        _loadedTrackKey == null ||
+        _state.currentTrack?.key != _loadedTrackKey ||
         _activeStream!.isExpiredAt(_clock()) ||
         _state.status == PlaybackStatus.error ||
         _state.status == PlaybackStatus.completed ||
@@ -186,8 +222,10 @@ class BitingPlaybackService implements PlaybackService {
       return;
     }
     // 若暂停时正处于加载会话，递增代数终止尚未完成的自动恢复（用户主动要求暂停）。
+    // 同时作废 _loadedTrackKey：引擎内可能仍是上一首旧流，下次 play() 必须重新 load 当前曲目。
     if (_sessionLoopRunning && _state.status == PlaybackStatus.loading) {
       ++_epoch;
+      _loadedTrackKey = null;
     }
     await _engine.pause();
     _emit(_state.copyWith(status: PlaybackStatus.paused));
@@ -275,7 +313,9 @@ class BitingPlaybackService implements PlaybackService {
     }
     _emit(_state.copyWith(position: target));
 
-    if (_activeStream == null || _activeStream!.isExpiredAt(_clock())) {
+    if (_activeStream == null ||
+        _state.currentTrack?.key != _loadedTrackKey ||
+        _activeStream!.isExpiredAt(_clock())) {
       final resume =
           _state.status == PlaybackStatus.playing ||
           _state.status == PlaybackStatus.loading;
@@ -572,6 +612,7 @@ class BitingPlaybackService implements PlaybackService {
         if (sessionId != _epoch || _disposed) return;
 
         var redirectCount = 0;
+        Object? failure;
         // 内层：同一首尝试（首次 + 最多 maxStreamRetriesPerTrack 次重解析续播）。
         innerLoop:
         while (streamRetries <= maxStreamRetriesPerTrack) {
@@ -594,7 +635,6 @@ class BitingPlaybackService implements PlaybackService {
             ),
           );
 
-          Object? failure;
           ({TrackRef track, StreamInfo stream})? resolved;
 
           try {
@@ -611,10 +651,13 @@ class BitingPlaybackService implements PlaybackService {
           }
 
           if (failure == null && resolved != null) {
+            // 关键并发保护：进入底层 load 前及排队执行前都校验会话代数。
+            // 慢响应 A 即便在快请求 B 已开播后才解析返回，也绝不会 setUrl 灌进引擎覆盖 B。
+            if (sessionId != _epoch || _disposed) return;
             try {
-              await _engine.load(
-                url: resolved.stream.url,
-                headers: resolved.stream.headers,
+              await _enqueueEngineLoad(
+                sessionId: sessionId,
+                stream: resolved.stream,
                 initialPosition: pos,
                 tag: resolved.track.key,
               );
@@ -629,6 +672,7 @@ class BitingPlaybackService implements PlaybackService {
             final updatedQueue = List<TrackRef>.of(sessionQueue)
               ..[index] = resolved.track;
             _activeStream = resolved.stream;
+            _loadedTrackKey = resolved.track.key;
 
             var playStarted = !autoPlay;
             if (autoPlay) {
@@ -768,7 +812,7 @@ class BitingPlaybackService implements PlaybackService {
               _state.copyWith(
                 status: PlaybackStatus.error,
                 quality: currentQuality,
-                errorMessage: _friendlyErrorMessage(_state.errorMessage),
+                errorMessage: _formatFailureMessage(failure),
               ),
             );
           }
@@ -809,6 +853,14 @@ class BitingPlaybackService implements PlaybackService {
     return fallback != null && fallback.isNotEmpty
         ? fallback
         : '当前音频暂时无法播放（可尝试切换音质或检查网络）';
+  }
+
+  /// 优先展示协议层返回的具体业务原因（如未获取到音频地址、权限不足等），避免一刀切吞掉根因。
+  String _formatFailureMessage(Object? failure) {
+    if (failure is BiliApiException && failure.message.trim().isNotEmpty) {
+      return failure.message.trim();
+    }
+    return _friendlyErrorMessage(_state.errorMessage);
   }
 
   bool _isLinkOrNetworkError(Object? e) {
@@ -857,18 +909,33 @@ class BitingPlaybackService implements PlaybackService {
     var resolvedTrack = track;
     if (!hasCid) {
       final detail = await _content.videoDetail(track.bvid);
-      if (detail.firstCid <= 0) {
-        throw const BiliApiException(-404, '未获取到可播放分集 cid');
+      // 关键修复：跨稿件合集（ugc_season）里补 cid 必须用当前 bvid 自身 pages 的 cid，
+      // 绝不能拿合集第 1 集（可能是别的 BV）的 cid 配当前 bvid 请求 playurl。
+      final cid = detail.firstCid;
+      if (cid <= 0) {
+        throw const BiliApiException(-404, '未获取到该稿件可播放的分集 cid');
+      }
+      String? partTitle = track.partTitle;
+      int partDuration = track.durationSec;
+      for (final p in detail.pages) {
+        if (p.cid == cid) {
+          if (p.part.trim().isNotEmpty) partTitle = p.part.trim();
+          if (partDuration <= 0 && p.durationSec > 0) {
+            partDuration = p.durationSec;
+          }
+          break;
+        }
       }
       resolvedTrack = TrackRef(
         bvid: track.bvid,
-        cid: detail.firstCid,
+        cid: cid,
         title: track.title.trim().isNotEmpty ? track.title : detail.title,
+        partTitle: partTitle,
         upName: track.upName ?? detail.ownerName,
-        coverUrl: track.coverUrl ?? detail.coverUrl,
-        durationSec: track.durationSec > 0
-            ? track.durationSec
-            : detail.durationSec,
+        coverUrl: (track.coverUrl != null && track.coverUrl!.isNotEmpty)
+            ? track.coverUrl
+            : detail.coverUrl,
+        durationSec: partDuration > 0 ? partDuration : detail.durationSec,
       );
     }
 
@@ -894,11 +961,10 @@ class BitingPlaybackService implements PlaybackService {
           _emit(_state.copyWith(duration: d));
         }
       case EngineEventType.buffering:
-        if (event.flag &&
-            _state.status != PlaybackStatus.idle &&
-            _state.status != PlaybackStatus.error) {
-          _emit(_state.copyWith(status: PlaybackStatus.loading));
-        }
+        // 底层网络缓冲（含暂停态 seek 重缓冲、Windows mpv buffering）绝不直接改写业务播放状态：
+        // 若把暂停态改成 loading，缓冲结束的事件无法把它恢复回 paused（真机实测卡死需点两次按钮）。
+        // 播放/暂停状态只由主动加载会话 _runSession 与 playingChanged 决定。
+        break;
       case EngineEventType.playingChanged:
         if (event.flag) {
           if (_state.status != PlaybackStatus.playing) {
@@ -1064,6 +1130,7 @@ class BitingPlaybackService implements PlaybackService {
     _prefetchCache = null;
     _prefetchTriedKeys.clear();
     _activeStream = null;
+    _loadedTrackKey = null;
     await _engine.stop();
     _emit(
       PlaybackState(

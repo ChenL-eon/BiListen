@@ -28,7 +28,7 @@ class BitingAudioHandler extends svc.BaseAudioHandler {
     final artUri = (art != null && art.isNotEmpty) ? Uri.tryParse(art) : null;
     return svc.MediaItem(
       id: track.key,
-      title: track.title.isEmpty ? '未命名音频' : track.title,
+      title: track.displayTitle.isEmpty ? '未命名音频' : track.displayTitle,
       artist: track.upName ?? '哔哩哔哩',
       album: 'BiTing',
       duration: duration > Duration.zero

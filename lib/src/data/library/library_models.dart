@@ -24,11 +24,18 @@ class FavoriteRecord {
   final int durationSec;
   final int createdAtMs;
 
+  /// 面向展示的主标题：优先分集名，避免多 P/合集记录标题全一样。
+  String get displayTitle {
+    final p = partTitle?.trim();
+    return (p != null && p.isNotEmpty) ? p : title;
+  }
+
   /// 转成播放核心使用的 TrackRef（若收藏时有 cid 则带 cid，否则为空由播放层补全）。
   TrackRef toTrackRef() => TrackRef(
     bvid: bvid,
     cid: cid != null && cid! > 0 ? cid : null,
     title: title,
+    partTitle: partTitle,
     upName: upName,
     coverUrl: coverUrl,
     durationSec: durationSec,
@@ -66,11 +73,18 @@ class HistoryRecord {
   /// 最近播放时间（毫秒时间戳）。
   final int playedAtMs;
 
+  /// 面向展示的主标题：优先分集名，避免多 P/合集记录标题全一样。
+  String get displayTitle {
+    final p = partTitle?.trim();
+    return (p != null && p.isNotEmpty) ? p : title;
+  }
+
   /// 转成带 cid 的 TrackRef；断点秒数由调用方转成 `Duration` 传给 `playTrack(initialPosition:)`。
   TrackRef toTrackRef() => TrackRef(
     bvid: bvid,
     cid: cid,
     title: title,
+    partTitle: partTitle,
     upName: upName,
     coverUrl: coverUrl,
     durationSec: durationSec,

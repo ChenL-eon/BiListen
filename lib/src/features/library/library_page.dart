@@ -180,7 +180,7 @@ class _FavoritesTab extends ConsumerWidget {
                     borderRadius: AppTokens.radiusSmPlus,
                   ),
                   title: Text(
-                    item.title,
+                    item.displayTitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -372,7 +372,7 @@ class _HistoryTab extends ConsumerWidget {
                     borderRadius: AppTokens.radiusSmPlus,
                   ),
                   title: Text(
-                    item.title,
+                    item.displayTitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

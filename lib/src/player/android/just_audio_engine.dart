@@ -20,10 +20,14 @@ class JustAudioEngine implements AudioEngine {
           _emit(EngineEvent.completed());
           return;
         }
-        _emit(EngineEvent.playingChanged(ps.playing));
         final buffering =
             ps.processingState == ja.ProcessingState.buffering ||
             ps.processingState == ja.ProcessingState.loading;
+        // 关键：ExoPlayer 在缓冲期间（含暂停态 seek 重缓冲）isPlaying 也会暂时变 false，
+        // 若此时上报 playingChanged(false) 会被上层误判为用户暂停；只在非缓冲态才上报停止。
+        if (ps.playing || !buffering) {
+          _emit(EngineEvent.playingChanged(ps.playing));
+        }
         _emit(EngineEvent.buffering(buffering));
       }),
       _player.positionStream.listen((p) => _emit(EngineEvent.position(p))),

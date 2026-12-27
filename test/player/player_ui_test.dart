@@ -323,8 +323,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    // 阶段 6 品牌胶囊标识（区别于更早旧包）
-    expect(find.text('阶段 6'), findsOneWidget);
+    // 方案 A：移除首页硬编码「阶段 6」调试角标，保留品牌标题
+    expect(find.text('阶段 6'), findsNothing);
     expect(firstBvid, isNotEmpty);
     return fakePlayer;
   }

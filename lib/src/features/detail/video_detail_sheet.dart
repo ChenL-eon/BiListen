@@ -92,11 +92,20 @@ class VideoDetailSheet extends ConsumerStatefulWidget {
 
 class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
   late Future<VideoDetail> _future;
+  final ScrollController _episodeScrollController = ScrollController();
+  final Map<int, GlobalKey> _episodeAnchorKeys = <int, GlobalKey>{};
+  bool _initialScrollDone = false;
 
   @override
   void initState() {
     super.initState();
     _future = ref.read(contentRepositoryProvider).videoDetail(widget.bvid);
+  }
+
+  @override
+  void dispose() {
+    _episodeScrollController.dispose();
+    super.dispose();
   }
 
   void _reload() {
@@ -153,14 +162,59 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
         TrackRef(
           bvid: ep.bvid.isNotEmpty ? ep.bvid : detail.bvid,
           cid: ep.cid,
-          title: detail.episodes.length > 1
-              ? '${detail.title} · ${ep.title}'
-              : detail.title,
+          // title 保留干净主标题，分集名单独存 partTitle，UI 通过 displayTitle 优先展示分集名。
+          title: detail.title,
+          partTitle: ep.title.trim().isNotEmpty ? ep.title : null,
           upName: detail.ownerName,
-          coverUrl: detail.coverUrl,
-          durationSec: ep.durationSec,
+          coverUrl: (ep.coverUrl != null && ep.coverUrl!.isNotEmpty)
+              ? ep.coverUrl
+              : detail.coverUrl,
+          durationSec: ep.durationSec > 0 ? ep.durationSec : detail.durationSec,
         ),
     ];
+  }
+
+  /// 首次渲染完成后自动把列表定位到「正在播放的分集」或「当前打开的稿件所在集」，
+  /// 避免打开跨稿件合集时弹窗标题是《宅男》、列表顶部却停在别的第 1 集。
+  void _scheduleScrollToCurrent(List<TrackRef> tracks) {
+    if (_initialScrollDone || tracks.isEmpty) return;
+    _initialScrollDone = true;
+    final currentTrack = ref
+        .read(playbackServiceProvider)
+        .currentState
+        .currentTrack;
+    var targetIndex = -1;
+    if (currentTrack != null) {
+      targetIndex = tracks.indexWhere(
+        (t) =>
+            t.bvid == currentTrack.bvid &&
+            (t.cid == currentTrack.cid || currentTrack.cid == null),
+      );
+    }
+    if (targetIndex < 0) {
+      targetIndex = tracks.indexWhere((t) => t.bvid == widget.bvid);
+    }
+    if (targetIndex <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_episodeScrollController.hasClients) return;
+      final pos = _episodeScrollController.position;
+      final offset = (targetIndex * 66.0).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      _episodeScrollController.jumpTo(offset);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _episodeAnchorKeys[targetIndex]?.currentContext;
+        if (ctx != null && ctx.mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.25,
+            duration: Duration.zero,
+          );
+        }
+      });
+    });
   }
 
   @override
@@ -207,6 +261,7 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
 
                   final detail = snapshot.data!;
                   final detailTracks = _buildTracks(detail);
+                  _scheduleScrollToCurrent(detailTracks);
                   final detailFav = ref.watch(isFavoriteProvider(detail.bvid));
                   return _buildLoaded(detail, detailTracks, detailFav);
                 },
@@ -431,6 +486,7 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
                                   bvid: target.bvid,
                                   cid: target.cid,
                                   title: target.title,
+                                  partTitle: target.partTitle,
                                   upName: target.upName,
                                   coverUrl: target.coverUrl,
                                   durationSec: target.durationSec,
@@ -453,6 +509,7 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
                   ref.watch(playbackStateProvider).asData?.value.currentTrack ??
                   ref.read(playbackServiceProvider).currentState.currentTrack;
               return ListView.builder(
+                controller: _episodeScrollController,
                 padding: const EdgeInsets.fromLTRB(
                   AppTokens.spaceMd,
                   0,
@@ -467,7 +524,13 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
                       currentTrack != null &&
                       currentTrack.bvid == t.bvid &&
                       currentTrack.cid == t.cid;
+                  final isCurrentArchive = ep.bvid == widget.bvid;
+                  final anchorKey = _episodeAnchorKeys.putIfAbsent(
+                    i,
+                    () => GlobalKey(),
+                  );
                   return Padding(
+                    key: anchorKey,
                     padding: const EdgeInsets.only(bottom: AppTokens.spaceXs),
                     child: Material(
                       color: isPlayingThis
@@ -477,7 +540,7 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppTokens.radiusMd),
                         side: BorderSide(
-                          color: isPlayingThis
+                          color: isPlayingThis || isCurrentArchive
                               ? AppTokens.emeraldSoftAlt
                               : AppTokens.hairline,
                         ),
@@ -497,13 +560,15 @@ class _VideoDetailSheetState extends ConsumerState<VideoDetailSheet> {
                             fontWeight: isPlayingThis
                                 ? FontWeight.w700
                                 : FontWeight.w600,
-                            color: isPlayingThis
+                            color: isPlayingThis || isCurrentArchive
                                 ? AppTokens.emeraldDeep
                                 : AppTokens.textPrimary,
                           ),
                         ),
                         subtitle: Text(
-                          '时长 ${formatDurationSec(ep.durationSec)}',
+                          isCurrentArchive && !isPlayingThis
+                              ? '当前稿件 · ${formatDurationSec(ep.durationSec)}'
+                              : '时长 ${formatDurationSec(ep.durationSec)}',
                           style: theme.textTheme.bodySmall,
                         ),
                         trailing: Row(

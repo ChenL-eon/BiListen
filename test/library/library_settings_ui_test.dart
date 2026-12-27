@@ -108,9 +108,9 @@ void main() {
     return FakePlaybackService(); // 占位不用（调用方使用 pumpApp 返回的引用）
   }
 
-  testWidgets('首页阶段 6 标识与收藏/历史/设置三个入口齐全，详情弹窗收藏与取消收藏闭环', (tester) async {
+  testWidgets('首页无调试角标且收藏/历史/设置三个入口齐全，详情弹窗收藏与取消收藏闭环', (tester) async {
     final (fake, lib) = await pumpApp(tester);
-    expect(find.text('阶段 6'), findsOneWidget);
+    expect(find.text('阶段 6'), findsNothing);
     expect(find.byKey(const Key('home_favorites_button')), findsOneWidget);
     expect(find.byKey(const Key('home_history_button')), findsOneWidget);
     expect(find.byKey(const Key('home_settings_button')), findsOneWidget);

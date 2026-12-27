@@ -205,7 +205,7 @@ class QueuePage extends ConsumerWidget {
             ],
           ),
           title: Text(
-            item.title.isEmpty ? '未命名音频' : item.title,
+            item.displayTitle.isEmpty ? '未命名音频' : item.displayTitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

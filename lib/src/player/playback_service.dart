@@ -43,6 +43,7 @@ class TrackRef {
     required this.bvid,
     this.cid,
     required this.title,
+    this.partTitle,
     this.upName,
     this.coverUrl,
     this.durationSec = 0,
@@ -50,12 +51,24 @@ class TrackRef {
 
   final String bvid;
 
-  /// 分 P cid；为 null 或 <=0 时由播放前通过详情接口补齐第一集 cid。
+  /// 分 P cid；为 null 或 <=0 时由播放前通过详情接口补齐当前稿件自身首集 cid。
   final int? cid;
+
+  /// 稿件主标题（保留完整主标题用于检索/归属展示）。
   final String title;
+
+  /// 分集/单 P 标题（如「丁世光-《Simon》」）；多集时 UI 优先展示它避免标题同质化。
+  final String? partTitle;
   final String? upName;
   final String? coverUrl;
   final int durationSec;
+
+  /// 面向用户的曲目主标题：有分集名优先展示分集名，否则回落稿件主标题。
+  String get displayTitle {
+    final p = partTitle?.trim();
+    if (p != null && p.isNotEmpty) return p;
+    return title;
+  }
 
   /// 队列/收藏去重 key：cid 已知时精确到分 P。
   String get key => '$bvid:${cid ?? 0}';
