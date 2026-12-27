@@ -285,9 +285,13 @@
   - 包内特征核验（防发旧包）：`libapp.so` 中 UTF-16LE `阶段 5` = True、旧 `阶段 4b` = False；UTF-8 Key `player_favorite_button` / `home_favorites_button` / `home_history_button` / `home_settings_button` / `detail_favorite_button` / `settings_quality_` / `clear_history_button` 全部 = True；dex 中 `com/ryanheise/audioservice/AudioServiceActivity` 保留 = True（R8 keep 生效，后台通知栏可用）。
   - 本地构建内存排错：首次构建因 4GB 无 swap 下旧堆参数触发 swapless 活锁，清进程后按 `README.md` 排错备忘第 13 条临时低内存参数一次构建成功（原 `android/gradle.properties` 已恢复未改）。
 
-- **Windows 绿色备用包（含 4b `media_kit` 播放 + 5 本地收藏/历史/设置，供后续一次补验）**：通过 GitHub Actions `Build Windows`（`.github/workflows/windows.yml`，job `Windows x64 Release Build (m5 + media_kit)`）在 Windows runner 编译并整目录打包（含 `media_kit`/`libmpv` 与 SQLite 原生 DLL）。
-  - 云端构建已随阶段 5 提交推送触发；run ID、artifact 名与 zip MD5、包内 `sqlite3` DLL 实测文件名在云端出包并下载核验后，以仅修改 `docs/` 的补记提交写入本节（workflow 配置 `paths-ignore` 忽略 `docs/**`，补记不会触发重建，`m5-library-settings` tag 保持指向实际出包 commit 不动）。
-  - 状态声明：**4b 与阶段 5 的 Windows 实机均未验收**（用户当前暂无 Windows 验证环境），本包仅作编译通过与产物完整性核验后的备用包。
+- **Windows 绿色备用包（含 4b `media_kit` 播放 + 5 本地收藏/历史/设置，供后续一次补验）**：GitHub Actions `Build Windows`（`.github/workflows/windows.yml`，job `Windows x64 Release Build (m5 + media_kit)`）云端编译并整目录打包，产物 **`dist/BiTing-0.1.0-m5-windows-x64.zip`**（20,907,463 B）。
+  - Actions 运行：run [`52072351645`](https://github.com/ChenL-eon/BiListen/actions/runs/52072351645) **completed / success**（job `161009835969` success，artifact `17960309120` `BiTing-0.1.0-m5-windows-x64`）。
+  - **MD5 双重核对一致**：CI 随包生成的 `windows-zip-md5.txt` 记录 `a9a915c9644ce6e62a79a5cd36b5000f`；本地从 artifact 下载提取的内层 zip 实测 MD5 **`a9a915c9644ce6e62a79a5cd36b5000f`**（逐字节一致）。
+  - 包内特征与原生库核验（已解压核验，兼容 PowerShell zip 反斜杠条目名）：根目录 `biting.exe`（91,648 B）存在；`data/app.so`（7,914,456 B）UTF-16LE `阶段 5` = True、旧 `阶段 4b` = False，UTF-8 Key `player_favorite_button`/`home_favorites_button`/`detail_favorite_button`/`settings_quality_`/`clear_history_button` 全 True。
+  - **Windows 原生库完整闭环**：根目录 **`sqlite3.dll`（1,746,432 B）** 已打包，且 `data/flutter_assets/NativeAssetsManifest.json` 映射 `"package:sqlite3/src/ffi/libsqlite3.g.dart": ["absolute", "sqlite3.dll"]`（相对可执行文件目录解析至根目录 `sqlite3.dll`，路径闭环）；`libmpv-2.dll`（15,525,902 B）、`media_kit_libs_windows_audio_plugin.dll`、`flutter_secure_storage_windows_plugin.dll`、`dartjni.dll` 均在根目录（Windows runner 自动刷新插件注册，无需手改 `generated_plugin_registrant.cc`）。
+  - **实机验收状态声明**：**4b 与阶段 5 的 Windows 实机均未验收**（用户当前暂无 Windows 验证环境）；本包仅作云端编译通过与包内完整性核验后的备用包，待用户具备 Windows 环境时按 `tool/windows_package_note.txt` 一次补验「4b 播放 + 5 本地库/设置」。
+- **远程 CI（`build.yml`）**：run [`52072351605`](https://github.com/ChenL-eon/BiListen/actions/runs/52072351605)（触发 commit `f41a31b`）：`静态分析与全量测试 (analyze + test)` **success**（云端 analyze 0 issue + 110/110 测试全绿，证明 `app_database.g.dart` 入库与 SQLite 原生钩子在云端可复现）；`Android Release 云端编译验证` 当前状态：`completed / conclusion=success（job id `161010320444`）`（CI APK 仅作编译验证，不发给用户覆盖装机）。
 
 ## 变更日志
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
