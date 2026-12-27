@@ -7,11 +7,14 @@ import '../../core/theme/tokens.dart';
 import '../../core/utils/format_utils.dart';
 import '../../data/library/library_models.dart';
 import '../../player/playback_providers.dart';
+import '../../widgets/aurora_backdrop.dart';
+import '../../widgets/bili_cover_image.dart';
 import '../../widgets/mini_player_bar.dart';
 import 'library_providers.dart';
 
-/// 本地资料库页（PRD 第 3/4 节）：收藏与历史两个子 Tab。
-/// 游客默认可用，纯本地存储，不同步 B 站收藏。
+/// 本地资料库页（PRD 第 3/4 节）：收藏与历史两个子 Tab，纯本地存储，游客默认可用。
+///
+/// 阶段 6 视觉升级：极光浅底 + 圆角白卡 + 珊瑚红收藏心形；业务与测试定位 Key 原样保留。
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key, this.initialTab = 0});
 
@@ -24,19 +27,71 @@ class LibraryPage extends ConsumerWidget {
       length: 2,
       initialIndex: initialTab,
       child: Scaffold(
+        backgroundColor: AppTokens.canvasBg,
         appBar: AppBar(
-          title: const Text('资料库'),
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: '本地收藏'),
-              Tab(text: '播放历史'),
-            ],
+          title: const Text(
+            '资料库',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(54),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTokens.spaceMd,
+                0,
+                AppTokens.spaceMd,
+                AppTokens.spaceSm,
+              ),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 360),
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppTokens.surfaceSoft,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+                ),
+                child: TabBar(
+                  dividerHeight: 0,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    color: AppTokens.cardWhite,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+                    boxShadow: AppTokens.cardShadow,
+                  ),
+                  labelColor: AppTokens.emeraldDeep,
+                  unselectedLabelColor: AppTokens.textSecondary,
+                  labelStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  tabs: const [
+                    Tab(text: '本地收藏'),
+                    Tab(text: '播放历史'),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
         bottomNavigationBar: const MiniPlayerBar(),
-        body: const SafeArea(
-          top: false,
-          child: TabBarView(children: [_FavoritesTab(), _HistoryTab()]),
+        body: AuroraBackdrop(
+          topHeight: 240,
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppTokens.contentMaxWidth,
+                ),
+                child: const TabBarView(
+                  children: [_FavoritesTab(), _HistoryTab()],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -70,10 +125,10 @@ class _FavoritesTab extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (items.isEmpty) {
-      return _EmptyState(
-        icon: Icons.favorite_border,
+      return const _EmptyState(
+        icon: Icons.favorite_border_rounded,
         title: '暂无本地收藏',
-        subtitle: '在播放详情弹窗或全屏播放页点击「收藏」即可添加，游客可用、仅存本机。',
+        subtitle: '在稿件详情弹窗或全屏播放页点击「爱心」即可添加，游客可用、仅存本机。',
       );
     }
 
@@ -90,8 +145,9 @@ class _FavoritesTab extends ConsumerWidget {
             children: [
               Text(
                 '共 ${items.length} 个稿件（按稿件去重）',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppTokens.textSecondary,
                 ),
               ),
             ],
@@ -99,21 +155,39 @@ class _FavoritesTab extends ConsumerWidget {
         ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(AppTokens.spaceMd),
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.spaceMd,
+              AppTokens.spaceXs,
+              AppTokens.spaceMd,
+              AppTokens.spaceXl,
+            ),
             itemCount: items.length,
             separatorBuilder: (_, _) =>
                 const SizedBox(height: AppTokens.spaceSm),
             itemBuilder: (context, index) {
               final item = items[index];
-              return Card(
-                key: ValueKey('favorite_card_${item.bvid}'),
-                clipBehavior: Clip.antiAlias,
+              return _RoundedCard(
                 child: ListTile(
-                  leading: _CoverThumb(url: item.coverUrl),
+                  key: ValueKey('favorite_card_${item.bvid}'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.spaceMd,
+                    vertical: AppTokens.spaceXs,
+                  ),
+                  leading: BiliCoverImage(
+                    url: item.coverUrl,
+                    width: 56,
+                    height: 56,
+                    borderRadius: AppTokens.radiusSmPlus,
+                  ),
                   title: Text(
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.textPrimary,
+                    ),
                   ),
                   subtitle: Text(
                     _buildSubtitle(
@@ -123,12 +197,16 @@ class _FavoritesTab extends ConsumerWidget {
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTokens.textSecondary,
+                    ),
                   ),
                   trailing: IconButton(
                     key: ValueKey('fav_remove_${item.bvid}'),
-                    icon: Icon(
-                      Icons.favorite,
-                      color: Theme.of(context).colorScheme.primary,
+                    icon: const Icon(
+                      Icons.favorite_rounded,
+                      color: AppTokens.coralRed,
                     ),
                     tooltip: '取消收藏',
                     onPressed: () async {
@@ -206,9 +284,9 @@ class _HistoryTab extends ConsumerWidget {
           TextButton(
             key: const Key('confirm_clear_history_button'),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
+            child: const Text(
               '清空',
-              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+              style: TextStyle(color: AppTokens.coralRed),
             ),
           ),
         ],
@@ -229,7 +307,7 @@ class _HistoryTab extends ConsumerWidget {
     }
     if (items.isEmpty) {
       return const _EmptyState(
-        icon: Icons.history,
+        icon: Icons.history_rounded,
         title: '暂无播放历史',
         subtitle: '播放过的 B 站稿件会自动记录在这里（最多保留最近 500 条），下次点击可从断点续播。',
       );
@@ -241,7 +319,7 @@ class _HistoryTab extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(
             AppTokens.spaceMd,
             AppTokens.spaceXs,
-            AppTokens.spaceSm,
+            AppTokens.spaceMd,
             0,
           ),
           child: Row(
@@ -249,13 +327,17 @@ class _HistoryTab extends ConsumerWidget {
               Expanded(
                 child: Text(
                   '共 ${items.length} 条 · 点击断点续播',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppTokens.textSecondary,
                   ),
                 ),
               ),
               TextButton.icon(
                 key: const Key('clear_history_button'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTokens.textSecondary,
+                ),
                 icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                 label: const Text('清空历史'),
                 onPressed: () => unawaited(_confirmClearHistory(context, ref)),
@@ -265,21 +347,39 @@ class _HistoryTab extends ConsumerWidget {
         ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(AppTokens.spaceMd),
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.spaceMd,
+              AppTokens.spaceXs,
+              AppTokens.spaceMd,
+              AppTokens.spaceXl,
+            ),
             itemCount: items.length,
             separatorBuilder: (_, _) =>
                 const SizedBox(height: AppTokens.spaceSm),
             itemBuilder: (context, index) {
               final item = items[index];
-              return Card(
-                key: ValueKey('history_card_${item.id}'),
-                clipBehavior: Clip.antiAlias,
+              return _RoundedCard(
                 child: ListTile(
-                  leading: _CoverThumb(url: item.coverUrl),
+                  key: ValueKey('history_card_${item.id}'),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.spaceMd,
+                    vertical: AppTokens.spaceXs,
+                  ),
+                  leading: BiliCoverImage(
+                    url: item.coverUrl,
+                    width: 56,
+                    height: 56,
+                    borderRadius: AppTokens.radiusSmPlus,
+                  ),
                   title: Text(
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTokens.textPrimary,
+                    ),
                   ),
                   subtitle: Text(
                     _buildSubtitle(
@@ -291,10 +391,18 @@ class _HistoryTab extends ConsumerWidget {
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTokens.textSecondary,
+                    ),
                   ),
                   trailing: IconButton(
                     key: ValueKey('history_delete_${item.id}'),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppTokens.iconTertiary,
+                      size: 20,
+                    ),
                     tooltip: '删除此条历史',
                     onPressed: () async {
                       await ref
@@ -314,6 +422,25 @@ class _HistoryTab extends ConsumerWidget {
   }
 }
 
+class _RoundedCard extends StatelessWidget {
+  const _RoundedCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTokens.cardWhite,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        side: const BorderSide(color: AppTokens.hairline),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.icon,
@@ -327,64 +454,42 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppTokens.spaceLg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56, color: scheme.onSurfaceVariant),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppTokens.emeraldSoft,
+              ),
+              child: Icon(icon, size: 38, color: AppTokens.emerald),
+            ),
             const SizedBox(height: AppTokens.spaceMd),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppTokens.textPrimary,
+              ),
+            ),
             const SizedBox(height: AppTokens.spaceSm),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.5,
+                color: AppTokens.textSecondary,
+              ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CoverThumb extends StatelessWidget {
-  const _CoverThumb({this.url});
-
-  final String? url;
-
-  @override
-  Widget build(BuildContext context) {
-    final u = url;
-    final placeholder = Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      ),
-      child: Icon(
-        Icons.music_note,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    );
-    if (u == null || u.isEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-        child: placeholder,
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      child: Image.network(
-        u,
-        width: 56,
-        height: 56,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => placeholder,
       ),
     );
   }

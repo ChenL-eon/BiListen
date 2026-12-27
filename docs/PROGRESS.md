@@ -4,18 +4,18 @@
 
 ## 当前状态
 - 最后更新：2026-12-27
-- 当前阶段：阶段 2、3 与阶段 4a（完整队列管理，tag `m4a-queue`）均已通过用户真机验收；**当前进入阶段 4b：Windows `media_kit` 播放（暂定 tag `m4b-windows-playback`）**，通过用户提供的 GitHub 仓库（`https://github.com/ChenL-eon/BiListen.git`）经 GitHub Actions `windows-latest` 云端编译 Windows 包并实机验收；**GitHub 远程 CI、Windows 桌面实机运行属于「待外部验收」**。
-- Git 基线：本地分支 `main`；已有本地 tag `m1-skeleton`、`m2-auth`、`m3-playback`、`m4a-queue`。GitHub 远程仓库已于 2026-12-27 由用户创建：`https://github.com/ChenL-eon/BiListen.git`（推送验证后更新同步状态）。
+- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）已完成开发、本地质量门禁与双端 release 出包核验，tag `m6-figma-ui`（本地 commit/tag，待用户实机/桌面验收）**。Android 侧 m1–m3、4a、5 均已真机验收通过；**4b（Windows `media_kit` 播放）与阶段 5 本地库/设置在 Windows 实机尚未验收**——现已回到用户本地 Windows 电脑并拉起阶段 6 Windows 窗口，可在本次交付的 Windows 包上一次性补验。
+- Git 基线：本地分支 `main`；已有 tag `m1-skeleton`~`m5-library-settings`、`m4b-windows-playback` 及本地新 tag `m6-figma-ui`。本地较 `origin/main`（`b8ec04e`）多出：① 未推送的测试环境插件隔离修复 commit `9e47704`；② 阶段 6 UI 提交。**未经用户确认一律不 push**。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
 - [x] 阶段 1：工程骨架 + CI（tag `m1-skeleton`，本地已交付并获用户回复）
 - [x] 阶段 2：B 站协议层 + 扫码登录（tag `m2-auth`；`flutter analyze lib test tool` 0 issue、`flutter test` 47/47 通过、真实 B 站联网冒烟 8/8 PASS、arm64 release APK 构建验签通过）
-- [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」：标题标识、起播与选集、迷你条与全屏控制、音质与循环、退后台与锁屏续播、通知栏控制与划卡停止均通过）
-- [x] 阶段 4a：完整队列管理（tag `m4a-queue`，2026-12-27 用户反馈「验收全部正常」：追加不打断、下一首插播、队列页跳播/拖拽/删除补位/清空待播均通过）
-- [ ] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 包云端编译（进行中）
-- [ ] 阶段 5：媒体库与设置
-- [ ] 阶段 6：Figma UI 还原与 Windows 联调
+- [x] 阶段 3：最小可听闭环（tag `m3-playback`，2026-12-27 用户真机 6 项验收反馈「全部正常」）
+- [x] 阶段 4a：完整队列管理（tag `m4a-queue`，2026-12-27 用户反馈「验收全部正常」）
+- [x] 阶段 4b：Windows `media_kit` 播放与 GitHub Actions Windows 云端构建（代码/CI/包核验完成，tag `m4b-windows-playback`；**Windows 实机播放待本地补验**）
+- [x] 阶段 5：媒体库与设置（tag `m5-library-settings`，Android 真机验收通过；**Windows 实机本地库/设置持久化待补验**）
+- [x] 阶段 6：参考稿视觉高还原与 Windows 宽屏适配（代码完成、analyze 0 / test 110 全绿、双端 release 出包核验通过，tag `m6-figma-ui`；**待用户验收**）
 
 ## 阶段 2 已完成实现明细（实测，非估算）
 
@@ -299,7 +299,72 @@
 - **阶段 6 交接与暂停指令（用户拍板）**：阶段 6（Figma 高还原 UI）用户计划转到**自己的本地电脑开发**；**当前任务立即暂停，不开展任何阶段 6 开发，等待用户通知后再启动**。
 - **本地电脑接手准备要点（恢复任务时执行）**：从 `https://github.com/ChenL-eon/BiListen.git` 拉取最新 `main`（tag `m5-library-settings` 指向出包提交 `f41a31b`）；本地工具链需 **Flutter 3.50.4 / Dart 3.14.4 + JDK 17 + Android SDK（targetSdk 36）**，需稳定网络访问 pub.dev / Gradle / B 站接口；UI 开发前必须先向用户索取 **Figma 链接或截图**，严格以 Figma 为唯一视觉权威。
 
+## 阶段 6：参考稿视觉高还原与 Windows 宽屏桌面适配（tag `m6-figma-ui`）
+
+### 1. 视觉权威与还原边界
+- **用户拍板**：「参照这个风格，拿到 Figma 直接写，然后你自己适配一下 windows 端」。视觉权威为用户 2026-12-27 提供的两张音乐 App 参考截图（共 6 个手机页面，本地备份在已 gitignore 的 `.refs/design/`，不入库）；用户同时明确豁免 AGENTS 铁律 3 的计划二次确认，授权直接写码与自行做 Windows 端适配。
+- **还原的视觉语言**（集中收敛在 `lib/src/core/theme/tokens.dart` 的 `AppTokens` 与 `lightTheme()`）：
+  - 顶部极光弥散渐变（薄荷绿 `#BFF6DC` 系 → 薰衣草紫 → 浅青蓝 `#DFF2FB` 系四径向光斑）向下渐隐融入米白画布 `#F6F8F4`；白色大圆角卡片 + 细浅灰边 `#E7ECE6` + 极轻阴影。
+  - 深翡翠绿主色 `#0E6B4F`（四枚圆图标实底白线性图标、播放小圆钮、选中胶囊）+ 荧光薄荷光环 `#3DF2A8`（底栏中央黑胶圆钮光环）+ 珊瑚红 `#F65D61`（收藏爱心）+ 墨黑 `#222624`（黑胶盘与大播放圆钮）。
+  - 标志性造型：封面右露黑胶唱片组合（CustomPaint 绘制沟槽、斜向高光、中心标签，封面占左、黑胶右露）、全屏播放页正弦波浪进度条（已播深色、未播浅灰、白边黑圆手柄，拖拽 seek 行为对齐 Slider）、参考稿同构「我的」资料卡 + 可关胶囊横幅 + 三渐变叠图入口卡 + 收藏黑胶横卡。
+- **只借风格、拒绝照搬参考稿装饰**：不做假分类 Tab（歌单/播客/说唱/现场，搜索严格 `search_type=video` 单列表无 Tab、不做 UP 主搜索）；不放假海报 DRUAM KITS、假社区「热门圈子」帖、假会员 LV.6/粉丝数、假评论/分享/下载/定时/歌词/倍速入口；不拉 B 站热门榜接口。Banner 与黑胶横卡只取**本地真实历史/收藏**（空态显示品牌引导卡与黑胶装饰「你的黑胶唱片墙虚位以待」）。协议层、播放核心、drift 数据库、Cookie/WBI 等业务逻辑**零改动**；**零新增 pub 依赖**（`pubspec.yaml`/`pubspec.lock` 零 diff）。
+
+### 2. 新增共享视觉组件与页面结构
+- 新增组件（全部 `import 'package:material_ui/material_ui.dart';`，全 `lib/` 零 `material.dart` 引用）：
+  - `widgets/aurora_backdrop.dart`：`AuroraBackdrop` 极光背景。
+  - `widgets/bili_cover_image.dart`：`BiliCoverImage`（自动 `normalizeImageUrl`、Referer+UA 防盗链头、浅绿音符占位）与 `BiliAvatar`。
+  - `widgets/vinyl_artwork.dart`：`VinylDisc`（黑胶 CustomPaint）、`VinylCoverCard`（封面右露黑胶横滑小卡）、`VinylHeroArtwork`（播放页大封面+右露黑胶）。
+  - `widgets/wave_seek_bar.dart`：`WaveSeekBar`（正弦波浪进度条 CustomPaint + 手势拖拽 seek）。
+  - `widgets/app_navigation.dart`：`MobileNavBar`（窄屏 5 槽：首页/收藏/中央薄荷光环黑胶钮（展开全屏播放）/队列/我的）与 `DesktopNavSidebar`（桌面宽 220 左侧白栏：BiTing Logo、首页/收藏/播放队列/我的、「纯音频·纯净听」说明卡、「偏好设置」）。
+- 页面视觉与交互重排（保留全部已验收业务回调与原测试 Key）：
+  - `Stage2HomePage`：按宽度断点自适应。窄屏：极光背景 + 「发现」+ 薄荷绿 `'阶段 6'` 胶囊 + 右上收藏/历史/设置三图标 + 白胶囊搜索行 + 登录状态横条 + 未搜索态发现区（四绿圆钮「本地收藏/最近播放/播放队列/个人中心」、极光品牌 PageView 横幅与指示点、「最近播放」黑胶横卡、「我的收藏」行）或搜索态单列结果列表（宽 ≥820 才双列网格，保持 800px 测试视口单列）+ 底部悬浮迷你条与 `MobileNavBar`。宽屏（≥900）：左侧 `DesktopNavSidebar` + 右侧限宽（`contentMaxWidth=1120`）内容 + 底部全宽桌面控制台。主壳首页/「我的」用本地 `_showProfile` **互斥挂载**（保证全树同一时刻只有一个搜索 `TextField`，不重复 `'当前：游客模式'`/`'扫码登录'`）。
+  - 新增 `features/profile/profile_view.dart`（`ProfileView`）：真实登录头像昵称/游客态、三渐变叠图入口卡（本地收藏/播放历史/播放队列或设置）、收藏精选黑胶横卡与最近常听列表；跳转复用已验收页面。
+  - `PlayerPage`：封面高斯模糊 + 浅极光遮罩背景；顶部白色圆形 `BackButton`（`tooltip` 保持测试可找）与音质快捷胶囊；窄屏顺序为「大封面右露黑胶 → 标题+红心/UP 主 → 三格工具（稿件详情/音量滑块弹窗/滚动至音质）→ 6 档紧凑 `ChoiceChip`（3+3 两行）→ `WaveSeekBar` 波浪进度与时间 → 五键主控（循环/上一首/大黑圆播放暂停/下一首/队列）」，6 档 `quality_chip_` 常显且不遮挡五键，窄屏不放重复底部导航；宽屏（≥900）为左大封面黑胶 + 右控制区双栏。循环按钮同时同步播放核心与 `appSettingsControllerProvider` 持久化。全页无「歌词/倍速/定时」文案（测试断言 `findsNothing`）。
+  - `QueuePage`、`LibraryPage`（胶囊 TabBar，`initialTab` 生效）、`SettingsPage`（白卡分区 + Wrap ChoiceChip）、`QrLoginPage`（白圆卡 216×216 二维码，紧凑卡片保证 800×600 测试视口「取消」直接可点，`PopScope` 退出先 `cancelSession()` 防孤儿轮询逻辑原样保留）、`VideoDetailSheet`（窄屏 0.84 高 BottomSheet、宽屏 ≥900 居中 Dialog，选集行、付费/充电专属标识、`play_all_button`/`append_all_button`/`detail_favorite_button` 原逻辑全保留）。
+
+### 3. Windows 宽屏适配策略
+- 窗口初始尺寸改为 **1280×800**（`windows/runner/main.cpp`：`origin(80, 50)`、`size(1280, 800)`），不提前引入阶段 7 才授权的 `window_manager`。
+- 断点 `AppTokens.desktopBreakpoint = 900`：
+  - 首页壳：左侧固定 220px 白边栏 + 内容限宽居中 + 底部 86px 全宽桌面播放控制台（封面/标题/上下曲播放暂停/进度/音质与循环/队列）。
+  - 全屏播放页：左右双栏（左大黑胶封面、右标题收藏/三格工具/音质胶囊/波浪进度/五键）。
+  - 详情选集：居中 `Dialog`（最大宽 720），窄屏仍 BottomSheet。
+  - 个人中心：三渐变卡在桌面宽度改为固定 128px 高横向排布（避免 `AspectRatio` 在宽屏拉成大方砖），窄屏保持方卡比例。
+
+### 4. 调试与排错记录（实测）
+1. **Flutter 3.50 `ListTile` 背景断言导致路由跳转失效**：`Container(decoration: BoxDecoration(color: ...))` 直接包 `ListTile` 会抛 `ListTile background color or ink splashes may be invisible` 断言，且在路由 build 中抛出会中断路由状态机更新（表现为跳转后底层页面未 offstage、文本重名）。**根治**：所有圆角带底列表行统一用 `Material(color: ..., shape: RoundedRectangleBorder(borderRadius: ..., side: ...), clipBehavior: Clip.antiAlias, child: ListTile(...))`（外边距由外层 `Padding` 承担），全树排查清零。
+2. **M3 默认路由转场 450ms 与测试 `pump(450ms)` 临界**：Flutter 3.50 M3 默认 `FadeForwardsPageTransitionsBuilder.transitionDuration = 450ms`，测试中只推进一次 450ms 时转场尚未 completed，Overlay 不隐藏底层首页，导致 `find.text` 把底层 `'资料库'` 等匹配重名。在 `AppTokens.lightTheme()` 配置统一 `_SmoothPageTransitionsBuilder`（保持 M3 FadeForwards 视觉，时长收敛为前进 260ms / 返回 220ms），桌面操作更跟手且路由状态及时落定。
+3. **桌面/窄屏渲染截图自查修复**：写临时截图测试（`tester.view.physicalSize` + `FontLoader` + `runAsync` 取 `RenderRepaintBoundary` PNG，测完脚本已删除、不入库）逐页核对并修掉三处几何问题：① 窄宽桌面侧栏 Logo Row 中 `'BiTing'` 溢出 → 改 `Expanded` + 省略号；② 桌面宽屏下三渐变卡被 `AspectRatio` 拉成大方砖 → 宽屏固定高 128px；③ 播放页音质胶囊在紧凑宽下折成 3+2+1 参差行 → 收紧 `labelPadding` 稳定为 3+3。
+4. **本机 APK 构建三连坑（已写入 README 排错第 14 条）**：
+   - **Kotlin `caches-jvm` 增量缓存关闭失败**：`:audio_session:compileReleaseKotlin` 报 `Could not close incremental caches ... class-fq-name-to-source.tab`；`--stacktrace` 最小复现确认根因是 `IncrementalCompilerRunner` 回退 `compileNonIncrementally` 时 `FilePageCache.registerPagedFileStorage` 抛 `IllegalStateException: Storage ... is already registered`（停 daemon、删 `build/audio_session` 后全新构建仍复现，属 Kotlin 编译器 bug）。解法：临时在 `android/gradle.properties` 末尾加 `kotlin.incremental=false`，出包后在 `finally` 中恢复备份文件，`git diff -- android/gradle.properties` 实测退出码 0（零改动入库）。
+   - **PowerShell 拆断 Gradle `-P` 参数**：`gradlew` 直传未加引号的 `-Pkotlin.incremental=false` 会被 PowerShell 从 `.` 拆断报 `Task '.incremental=false' not found`；须写成 `'-Pkotlin.incremental=false'`。而 `ORG_GRADLE_PROJECT_kotlin.incremental` 环境变量映射对该带点 key 实测不生效。
+   - **GitHub Releases 下载 SQLite so 直连超时**：`sqlite3` 原生资产 hook 下载 `libsqlite3.<abi>.android.so` 直连 GitHub 超时（`curl` exit 28），本机 `127.0.0.1:7897` 代理可用（`curl -x` 返回 200 OK）。解法：仅在当前构建 PowerShell 会话临时设置 `HTTP_PROXY`/`HTTPS_PROXY`/`http_proxy`/`https_proxy`（不修改系统代理开关），随后标准命令 `flutter build apk --release --target-platform android-arm64` 96.8s 一次成功（`√ Built ... app-release.apk (21.8MB)`，`flutter exit=0`）。
+
+### 5. 本地质量门禁真实输出（最终交付代码实测）
+- `dart format lib test`：通过。
+- `flutter analyze lib test tool` → **`No issues found!`，退出码 0**。
+- `flutter test` → **`All tests passed!`（110/110 全绿，退出码 0）**。
+  - 原有测试 Key、精确文案与行为断言全部保留；仅两处版本胶囊断言由 `'BiTing · 阶段 5'` 更新为新首页胶囊 `'阶段 6'`（`test/player/player_ui_test.dart`、`test/library/library_settings_ui_test.dart`）。测试中对「歌词」「倍速」「定时」的 `findsNothing` 红线断言继续全部通过。
+  - `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 在本机测试后出现纯 CRLF 行尾差异（`git diff --ignore-cr-at-eol` 为空），**按约定不入库、精确 `git add` 排除**。
+- 铁律静态自查：`lib/` 内 `package:flutter/material.dart` import 数 = **0**；硬编码 `Color(0x...)` **100% 仅出现在 `tokens.dart`**（业务页面/组件散落色值 0 处）；协议层 / 播放核心 / drift / Cookie 逻辑零改动；`AGENTS.md` 未修改。
+
+### 6. 双端 release 构建与防旧包核验
+- **Android 本地 release 包（arm64）**：`dist/BiTing-0.1.0-m6-figma-ui-arm64.apk`。
+  - 大小 **22,836,260 B**；MD5 **`fcc9cde8066211ec75b04999719edf7d`**（与本轮 `build/app/outputs/flutter-apk/app-release.apk` 完全一致；构建前已先删旧 `app-release.apk` 防拿残留）。包名 `com.biting.app`、`versionName 0.1.0`、label `BiTing`、targetSdk 36。
+  - 签名证书 SHA-256 **`c21795bbb2c1e16c3189c9c9d4fa33541814f12ed82c64b74370d77f7fd4be25`**：**⚠️ 这是用户本机 `~/.android/debug.keystore` 的证书，与云机构建的历史本地包（`bc17aba4...`）及 GitHub CI 包均不同！** 若手机当前装的是云机包，直接覆盖会报签名冲突；需先卸载旧包再安装（卸载会清空手机端本地 Cookie、drift 收藏与断点历史，B 站账号可重新扫码登录），已在交付说明中明确告知用户。
+  - 包内特征核验（解 zip 实测）：`lib/arm64-v8a/libapp.so`（7,603,160 B）UTF-16LE `'阶段 6'` = **True**、旧 `'阶段 5'` = **False**；UTF-8 `WaveSeekBar` / `VinylHeroArtwork` / `DesktopNavSidebar` / `AuroraBackdrop` / `player_loop_button` / `quality_chip_` 全 **True**；`lib/arm64-v8a/libsqlite3.so`（1,762,768 B）在；R8 压缩后 dex 内 `com/ryanheise/audioservice/AudioServiceActivity` 保留 = **True**（后台通知栏播放不受影响）。
+- **Windows x64 绿色包（本地 release 构建）**：`dist/BiTing-0.1.0-m6-figma-ui-windows-x64.zip`。
+  - 大小 **21,491,212 B**；MD5 **`4a52ad04d4d1e44b47320776c690fe75`**。`flutter build windows --release` 本机实测成功（`biting.exe` 已实际在本机拉起运行并截全屏图确认：左侧边栏、极光顶栏、胶囊搜索、四绿圆图标、极光黑胶横幅、黑胶空态卡均正常渲染无溢出）。
+  - 逐文件核验：`build/windows/x64/runner/Release/` 共 18 个文件（`biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`sqlite3.dll`、`media_kit_libs_windows_audio_plugin.dll`、`flutter_secure_storage_windows_plugin.dll`、`dartjni.dll`、`data/app.so`、`data/icudtl.dat` 及全部 `flutter_assets`）与 zip 内条目路径/大小 100% 一致零缺失，外加阶段 6 专属 `README.txt`；`data/app.so` UTF-16LE `'阶段 6'` = **True**、`'阶段 5'` = **False**。
+
+### 7. 验收状态声明（诚实标注）
+- **已完成验证**：代码静态分析 0 issue、110/110 自动化测试全绿、Windows release 编译成功且真实窗口启动渲染核验通过、Android/Windows release 包签名/哈希/特征核验通过。
+- **待用户验收（不写成已通过）**：
+  1. 阶段 6 新 UI 在 Android 真机与 Windows 桌面的实际观感、交互是否符合预期；
+  2. 4b（Windows `media_kit` 出声/切音质/循环/拖动）与阶段 5（Windows 收藏/历史落盘与重启断点续播、默认设置持久化）在本地 Windows 实机的功能补验；
+  3. 本地 commit `9e47704` 与阶段 6 提交/tag `m6-figma-ui` **尚未 push 到 GitHub**（等用户确认）。
+
 ## 变更日志
+- 2026-12-27：用户在本地 Windows 电脑提供两张音乐 App 参考稿截图并拍板「参照这个风格，拿到 Figma 直接写，然后你自己适配一下 windows 端」（豁免计划确认）。完成阶段 6 全页面 UI 与宽屏桌面适配（tokens 极光翡翠绿体系、黑胶组件、波浪进度条、桌面侧栏与全宽控制台、个人中心页；不动业务/协议/播放/DB 逻辑、零新增依赖）；修复 `ListTile` 背景包裹断言与 450ms 转场临界；`analyze` 0 issue、`test` 110/110 全绿；本机 Windows release 成功并实拉窗口截图核验，解决 Kotlin 增量缓存 `FilePageCache` bug 与 GitHub so 下载代理问题后标准单 ABI arm64 APK 出包核验通过（如实记录本机 debug 证书与云机不同）。提交本地 commit 并打本地 tag `m6-figma-ui`（未 push，待用户确认）。
 - 2026-12-27：用户确认阶段 5 Android 真机验收完毕（通过）；拍板阶段 6 计划转到用户本地电脑开发，当前任务暂停等待用户通知；已将交接状态同步 GitHub `main`（`docs/` 提交，`m5-library-settings` tag 保持指向出包提交 `f41a31b` 不动）。
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
@@ -310,9 +375,8 @@
 - 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED）；推送到公开仓库 `https://github.com/ChenL-eon/BiListen`（复用云主机现有 credential helper，scopes 含 `repo`/`workflow`，无需用户提供新 token），远程 CI 与 Build Windows 均跑通全绿；产出并三重核验 Windows 绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`（MD5 `351916fd67b13a8096251a702f326065`），tag `m4b-windows-playback` 精确指向构建提交 `abd12b5`，交付用户 Windows 实机验收。
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
-## 下一阶段任务包预览（阶段 5 真机验收通过后进入阶段 6）
-- **阶段 5 待验收**：Android 本地收藏/历史/断点续播/设置持久化（tag `m5-library-settings`，标题 `BiTing · 阶段 5`）。Windows 包含 4b+5 功能备用，待用户有 Windows 环境时一次补验 4b 播放内核与 5 桌面落盘。
-- **阶段 6：Figma 设计稿还原（UI 唯一权威）**：
-  - **硬前置条件**：开工前必须向用户索取 **Figma 设计稿链接或关键页面截图**（未拿到前绝不按个人审美或第三方风格编造视觉，严禁出现「小宇宙/网易云式简洁」表述）。
-  - 按 Figma 还原首页、详情/选集、全屏播放器、队列页、资料库（收藏/历史）、设置页等页面视觉与交互，保留阶段 2–5 已验收的业务与播放逻辑不动。
-- **阶段 7 / 8（后续）**：Windows 托盘/热键/代码签名与安装包、正式发布。
+## 下一阶段任务包预览（阶段 6 验收通过后进入阶段 7）
+- **阶段 6 待验收**：参考稿风格 UI 还原与 Windows 宽屏适配（tag `m6-figma-ui`），以及 4b/5 在本地 Windows 上的实机补验。
+- **Git 同步待用户拍板**：本地未推送的 `9e47704` 与阶段 6 提交/tag 是否推送 GitHub（push 后远程 CI 会自动跑 analyze/test 与 Android 编译验证）。
+- **阶段 7（Windows 桌面体验与签名）**：预计引入 `window_manager` / `tray_manager` / `hotkey_manager`（按 AGENTS 阶段授权表引入，届时须先向用户确认计划与依赖），实现最小化到托盘、全局/应用热键与 Windows 安装包/代码签名方案。
+- **阶段 8（发布）**：双端正式发布包与签名一致性收口、Release 说明。

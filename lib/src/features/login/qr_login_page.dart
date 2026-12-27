@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/tokens.dart';
 import '../../data/bili/models/bili_models.dart';
+import '../../widgets/aurora_backdrop.dart';
 import 'qr_login_controller.dart';
 
-/// 阶段 2 扫码登录页（功能验收用骨架界面，正式视觉待阶段 6 按 Figma 实现）。
+/// 扫码登录页（阶段 6 视觉升级；仅扫码登录，不添加账密/短信/极验登录）。
+///
+/// 保留阶段 2 已验收的孤儿 Timer 保护：所有退出路径（取消按钮、AppBar 返回、
+/// 系统返回键/手势、登录成功）统一走 [_closePage]，先取消扫码轮询再 pop。
 class QrLoginPage extends ConsumerStatefulWidget {
   const QrLoginPage({super.key});
 
@@ -18,8 +22,6 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
   bool _allowPop = false;
   bool _closing = false;
 
-  /// 所有退出路径（取消按钮、AppBar 返回、系统返回键/手势、登录成功）统一走这里：
-  /// 先同步取消扫码轮询，再放行路由 pop，保证关页后绝无孤儿 Timer。
   void _closePage([Object? result]) {
     if (_closing) return;
     _closing = true;
@@ -32,8 +34,6 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(qrLoginProvider);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
     ref.listen<QrLoginState>(qrLoginProvider, (previous, next) {
       if (next.loginCompleted && !(previous?.loginCompleted ?? false)) {
@@ -48,82 +48,150 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
         _closePage();
       },
       child: Scaffold(
+        backgroundColor: AppTokens.canvasBg,
         appBar: AppBar(
-          title: const Text('扫码登录'),
+          backgroundColor: AppTokens.transparent,
+          title: const Text(
+            '扫码登录',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
             tooltip: '返回',
             onPressed: () => _closePage(),
           ),
         ),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppTokens.spaceLg),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '登录你的哔哩哔哩账号，用于同步登录态与解锁更高音质。Cookie 仅加密保存在本机。',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+        body: AuroraBackdrop(
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppTokens.cardWhite,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusXl),
+                      border: Border.all(color: AppTokens.hairline),
+                      boxShadow: AppTokens.cardShadow,
                     ),
-                    const SizedBox(height: AppTokens.spaceLg),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppTokens.spaceLg),
-                        child: SizedBox(
-                          width: 220,
-                          height: 220,
-                          child: _buildQrArea(state, scheme),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppTokens.spaceMd),
-                    if (!state.isPreparing) ...[
-                      Text(
-                        state.message,
-                        style: theme.textTheme.titleMedium,
-                        textAlign: TextAlign.center,
-                      ),
-                      if (state.status != QrPollStatus.expired &&
-                          state.status != QrPollStatus.success) ...[
-                        const SizedBox(height: AppTokens.spaceXs),
-                        Text(
-                          '剩余有效期约 ${state.remainingSeconds}s',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.outline,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppTokens.emeraldSoft,
+                          ),
+                          child: const Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 24,
+                            color: AppTokens.emerald,
                           ),
                         ),
-                      ],
-                    ] else
-                      const Padding(
-                        padding: EdgeInsets.only(top: AppTokens.spaceSm),
-                        child: Text('正在生成二维码…'),
-                      ),
-                    const SizedBox(height: AppTokens.spaceLg),
-                    Wrap(
-                      spacing: AppTokens.spaceSm,
-                      children: [
-                        FilledButton.tonalIcon(
-                          onPressed: state.isPreparing
-                              ? null
-                              : () =>
-                                    ref.read(qrLoginProvider.notifier).start(),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('刷新二维码'),
+                        const SizedBox(height: AppTokens.spaceSm),
+                        const Text(
+                          '连接哔哩哔哩账号',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: AppTokens.textPrimary,
+                          ),
                         ),
-                        TextButton(
-                          onPressed: () => _closePage(),
-                          child: const Text('取消'),
+                        const SizedBox(height: AppTokens.spaceXs),
+                        const Text(
+                          '解锁更高音质并同步账号信息。Cookie 仅加密存于本机，游客也可正常使用本地收藏与历史。',
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: AppTokens.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppTokens.spaceMd),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppTokens.cardWhite,
+                            borderRadius: BorderRadius.circular(
+                              AppTokens.radiusLg,
+                            ),
+                            border: Border.all(
+                              color: AppTokens.emeraldSoftAlt,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: SizedBox(
+                            width: 216,
+                            height: 216,
+                            child: _buildQrArea(state),
+                          ),
+                        ),
+                        const SizedBox(height: AppTokens.spaceMd),
+                        if (!state.isPreparing) ...[
+                          Text(
+                            state.message,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTokens.emeraldDeep,
+                            ),
+                          ),
+                          if (state.status != QrPollStatus.expired &&
+                              state.status != QrPollStatus.success) ...[
+                            const SizedBox(height: AppTokens.spaceXs),
+                            Text(
+                              '剩余有效期约 ${state.remainingSeconds}s',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTokens.textMuted,
+                              ),
+                            ),
+                          ],
+                        ] else
+                          const Padding(
+                            padding: EdgeInsets.only(top: AppTokens.spaceSm),
+                            child: Text(
+                              '正在生成二维码…',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: AppTokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: AppTokens.spaceSm + 4),
+                        Wrap(
+                          spacing: AppTokens.spaceSm,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppTokens.emeraldSoft,
+                                foregroundColor: AppTokens.emeraldDeep,
+                              ),
+                              onPressed: state.isPreparing
+                                  ? null
+                                  : () => ref
+                                        .read(qrLoginProvider.notifier)
+                                        .start(),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('刷新二维码'),
+                            ),
+                            TextButton(
+                              onPressed: () => _closePage(),
+                              child: const Text('取消'),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -133,7 +201,7 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
     );
   }
 
-  Widget _buildQrArea(QrLoginState state, ColorScheme scheme) {
+  Widget _buildQrArea(QrLoginState state) {
     final qrData = state.qrData;
     if (state.isPreparing || qrData == null || qrData.isEmpty) {
       return const Center(child: CircularProgressIndicator());
@@ -142,11 +210,15 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
     return Stack(
       alignment: Alignment.center,
       children: [
-        QrImageView(data: qrData, size: 220, backgroundColor: scheme.surface),
+        QrImageView(
+          data: qrData,
+          size: 216,
+          backgroundColor: AppTokens.cardWhite,
+        ),
         if (state.status == QrPollStatus.expired)
           Positioned.fill(
             child: ColoredBox(
-              color: scheme.surface.withValues(alpha: 0.9),
+              color: AppTokens.cardWhite.withValues(alpha: 0.92),
               child: Center(
                 child: FilledButton.tonal(
                   onPressed: () => ref.read(qrLoginProvider.notifier).start(),

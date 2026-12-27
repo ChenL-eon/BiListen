@@ -323,8 +323,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
-    // 标题显示阶段 5（区别于 4b 与更早旧包）
-    expect(find.text('BiTing · 阶段 5'), findsOneWidget);
+    // 阶段 6 品牌胶囊标识（区别于更早旧包）
+    expect(find.text('阶段 6'), findsOneWidget);
     expect(firstBvid, isNotEmpty);
     return fakePlayer;
   }

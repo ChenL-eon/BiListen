@@ -2,14 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_info.dart';
-import '../../data/settings/app_settings.dart';
 import '../../core/theme/tokens.dart';
+import '../../data/settings/app_settings.dart';
 import '../../player/playback_providers.dart';
+import '../../widgets/aurora_backdrop.dart';
 import 'settings_providers.dart';
 
-/// 设置页（PRD 第 10 节 + 阶段 5 计划）：
+/// 设置页（PRD 第 10 节 + 阶段 5 已验收功能）：
 /// 默认音质、默认循环模式（重启保留）+ 队列与缓存说明 + 关于信息。
-/// 严格遵守红线：不出现歌词、倍速、定时关闭、下载、UP 搜索、SMTC、云同步等项。
+/// 严格遵守红线：不出现未实现功能入口；业务与持久化调用原样保留。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -20,164 +21,238 @@ class SettingsPage extends ConsumerWidget {
         const AppSettingsData();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(AppTokens.spaceMd),
-          children: [
-            const _SectionHeader('默认音质'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppTokens.spaceMd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: AppTokens.spaceSm,
-                      runSpacing: AppTokens.spaceSm,
-                      children: [
-                        for (final q in AudioQuality.values)
-                          ChoiceChip(
-                            key: Key('settings_quality_${q.name}'),
-                            label: Text(q.label),
-                            selected: settings.defaultQuality == q,
-                            onSelected: (_) {
-                              ref
-                                  .read(appSettingsControllerProvider.notifier)
-                                  .setDefaultQuality(q);
-                              ref.read(playbackServiceProvider).setQuality(q);
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppTokens.spaceSm),
-                    Text(
-                      '本地记忆，重启后自动应用；部分音质需大会员或登录账号支持，以 B 站实际返回为准。',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+      backgroundColor: AppTokens.canvasBg,
+      appBar: AppBar(
+        title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      body: AuroraBackdrop(
+        topHeight: 260,
+        child: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              // 保持根 ListView（与测试 dragUntilVisible 的 ListView 查找器一致）。
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.spaceMd,
+                  AppTokens.spaceSm,
+                  AppTokens.spaceMd,
+                  AppTokens.spaceXl,
                 ),
-              ),
-            ),
-            const SizedBox(height: AppTokens.spaceLg),
-            const _SectionHeader('默认循环模式'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppTokens.spaceMd),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: AppTokens.spaceSm,
-                      runSpacing: AppTokens.spaceSm,
-                      children: [
-                        for (final m in LoopMode.values)
-                          ChoiceChip(
-                            key: Key('settings_loop_${m.name}'),
-                            label: Text(m.label),
-                            selected: settings.loopMode == m,
-                            onSelected: (_) {
-                              ref
-                                  .read(appSettingsControllerProvider.notifier)
-                                  .setLoopMode(m);
-                              ref.read(playbackServiceProvider).setLoopMode(m);
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: AppTokens.spaceSm),
-                    Text(
-                      '无论在这里还是播放页切换，都会记住下次启动使用。',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppTokens.spaceLg),
-            const _SectionHeader('队列与缓存说明'),
-            Card(
-              child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.queue_music),
-                    title: const Text('播放队列'),
-                    subtitle: Text(
-                      '队列仅保存在内存中，杀进程后清空；可通过「资料库」里的历史或收藏重新起播。',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                  const _SectionHeader('默认音质'),
+                  _WhiteCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppTokens.spaceSm,
+                          runSpacing: AppTokens.spaceSm,
+                          children: [
+                            for (final q in AudioQuality.values)
+                              ChoiceChip(
+                                key: Key('settings_quality_${q.name}'),
+                                label: Text(q.label),
+                                selected: settings.defaultQuality == q,
+                                onSelected: (_) {
+                                  ref
+                                      .read(
+                                        appSettingsControllerProvider.notifier,
+                                      )
+                                      .setDefaultQuality(q);
+                                  ref
+                                      .read(playbackServiceProvider)
+                                      .setQuality(q);
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTokens.spaceSm),
+                        const Text(
+                          '本地记忆，重启后自动应用；部分音质需大会员或登录账号支持，以 B 站实际返回为准。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTokens.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.flash_on_outlined),
-                    title: const Text('音频直链缓存'),
-                    subtitle: Text(
-                      '解析出的 B 站音频直链有时效性，仅在内存短暂缓存以加速切集与预取，不做离线下载或磁盘音频缓存。',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  const _SectionHeader('默认循环模式'),
+                  _WhiteCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppTokens.spaceSm,
+                          runSpacing: AppTokens.spaceSm,
+                          children: [
+                            for (final m in LoopMode.values)
+                              ChoiceChip(
+                                key: Key('settings_loop_${m.name}'),
+                                label: Text(m.label),
+                                selected: settings.loopMode == m,
+                                onSelected: (_) {
+                                  ref
+                                      .read(
+                                        appSettingsControllerProvider.notifier,
+                                      )
+                                      .setLoopMode(m);
+                                  ref
+                                      .read(playbackServiceProvider)
+                                      .setLoopMode(m);
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTokens.spaceSm),
+                        const Text(
+                          '无论在这里还是播放页切换，都会记住下次启动使用。',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  const _SectionHeader('队列与缓存说明'),
+                  const _WhiteCard(
+                    padding: EdgeInsets.symmetric(vertical: AppTokens.spaceXs),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(
+                            Icons.queue_music_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('播放队列'),
+                          subtitle: Text(
+                            '队列仅保存在内存中，杀进程后清空；可通过「资料库」里的历史或收藏重新起播。',
+                            style: TextStyle(
+                              color: AppTokens.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        ListTile(
+                          leading: Icon(
+                            Icons.flash_on_outlined,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('音频直链缓存'),
+                          subtitle: Text(
+                            '解析出的 B 站音频直链有时效性，仅在内存短暂缓存以加速切集与预取，不做离线下载或磁盘音频缓存。',
+                            style: TextStyle(
+                              color: AppTokens.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppTokens.spaceLg),
+                  const _SectionHeader('关于'),
+                  _WhiteCard(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppTokens.spaceXs,
+                    ),
+                    child: Column(
+                      children: [
+                        const ListTile(
+                          key: Key('settings_about_version'),
+                          leading: Icon(
+                            Icons.info_outline_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('版本'),
+                          subtitle: Text(AppInfo.fullVersion),
+                        ),
+                        const ListTile(
+                          leading: Icon(
+                            Icons.android_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('应用与包名'),
+                          subtitle: Text(
+                            '${AppInfo.appName}（Android：com.biting.app）',
+                          ),
+                        ),
+                        const ListTile(
+                          leading: Icon(
+                            Icons.graphic_eq_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('音源'),
+                          subtitle: Text(
+                            '哔哩哔哩稿件音频流（BV 号稿件 bvid + cid），不支持 AU 号音频区（已停运）。',
+                            style: TextStyle(
+                              color: AppTokens.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        const ListTile(
+                          leading: Icon(
+                            Icons.code_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('开源参考与声明'),
+                          subtitle: Text(
+                            'B 站协议与接口实现参考开源项目 BiliPod（https://github.com/ChenL-eon/BiliPod），仅参考协议实现，未复制其 UI。本项目仅供个人学习交流，请支持正版与 UP 主创作。',
+                            style: TextStyle(
+                              color: AppTokens.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                        const ListTile(
+                          key: Key('settings_project_url'),
+                          leading: Icon(
+                            Icons.link_rounded,
+                            color: AppTokens.emerald,
+                          ),
+                          title: Text('项目地址'),
+                          subtitle: SelectableText(
+                            'https://github.com/ChenL-eon/BiListen',
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppTokens.spaceLg),
-            const _SectionHeader('关于'),
-            Card(
-              child: Column(
-                children: [
-                  const ListTile(
-                    key: Key('settings_about_version'),
-                    leading: Icon(Icons.info_outline),
-                    title: Text('版本'),
-                    subtitle: Text(AppInfo.fullVersion),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.android),
-                    title: const Text('应用与包名'),
-                    subtitle: Text(
-                      '${AppInfo.appName}（Android：com.biting.app）',
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.graphic_eq),
-                    title: const Text('音源'),
-                    subtitle: Text(
-                      '哔哩哔哩稿件音频流（BV 号稿件 bvid + cid），不支持 AU 号音频区（已停运）。',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.code),
-                    title: const Text('开源参考与声明'),
-                    subtitle: Text(
-                      'B 站协议与接口实现参考开源项目 BiliPod（https://github.com/ChenL-eon/BiliPod），仅参考协议实现，未复制其 UI。本项目仅供个人学习交流，请支持正版与 UP 主创作。',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  ListTile(
-                    key: const Key('settings_project_url'),
-                    leading: const Icon(Icons.link),
-                    title: const Text('项目地址'),
-                    subtitle: const SelectableText(
-                      'https://github.com/ChenL-eon/BiListen',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _WhiteCard extends StatelessWidget {
+  const _WhiteCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(AppTokens.spaceMd),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTokens.cardWhite,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+        side: const BorderSide(color: AppTokens.hairline),
+      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -196,9 +271,10 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.w600,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: AppTokens.emeraldDeep,
         ),
       ),
     );
