@@ -293,7 +293,14 @@
   - **实机验收状态声明**：**4b 与阶段 5 的 Windows 实机均未验收**（用户当前暂无 Windows 验证环境）；本包仅作云端编译通过与包内完整性核验后的备用包，待用户具备 Windows 环境时按 `tool/windows_package_note.txt` 一次补验「4b 播放 + 5 本地库/设置」。
 - **远程 CI（`build.yml`）**：run [`52072351605`](https://github.com/ChenL-eon/BiListen/actions/runs/52072351605)（触发 commit `f41a31b`）：`静态分析与全量测试 (analyze + test)` **success**（云端 analyze 0 issue + 110/110 测试全绿，证明 `app_database.g.dart` 入库与 SQLite 原生钩子在云端可复现）；`Android Release 云端编译验证` 当前状态：`completed / conclusion=success（job id `161010320444`）`（CI APK 仅作编译验证，不发给用户覆盖装机）。
 
+### 7. 阶段 5 验收结论与阶段 6 交接状态（2026-12-27）
+- **阶段 5 Android 真机验收**：用户已回复「验收完毕」，判定通过（本地 arm64 正式包 MD5 `88cf76d256af3cc97cbf8be22bdf2189`）。
+- **Windows 实机验收**：4b 与阶段 5 的 Windows 实机均未验（用户暂无 Windows 环境），继续挂起，备用包 `BiTing-0.1.0-m5-windows-x64.zip`（MD5 `a9a915c9644ce6e62a79a5cd36b5000f`）已交付。
+- **阶段 6 交接与暂停指令（用户拍板）**：阶段 6（Figma 高还原 UI）用户计划转到**自己的本地电脑开发**；**当前任务立即暂停，不开展任何阶段 6 开发，等待用户通知后再启动**。
+- **本地电脑接手准备要点（恢复任务时执行）**：从 `https://github.com/ChenL-eon/BiListen.git` 拉取最新 `main`（tag `m5-library-settings` 指向出包提交 `f41a31b`）；本地工具链需 **Flutter 3.50.4 / Dart 3.14.4 + JDK 17 + Android SDK（targetSdk 36）**，需稳定网络访问 pub.dev / Gradle / B 站接口；UI 开发前必须先向用户索取 **Figma 链接或截图**，严格以 Figma 为唯一视觉权威。
+
 ## 变更日志
+- 2026-12-27：用户确认阶段 5 Android 真机验收完毕（通过）；拍板阶段 6 计划转到用户本地电脑开发，当前任务暂停等待用户通知；已将交接状态同步 GitHub `main`（`docs/` 提交，`m5-library-settings` tag 保持指向出包提交 `f41a31b` 不动）。
 - 2026-12-26：完成阶段 0 文档（API.md 基于 BiliPod 真实源码 + B 站线上冒烟实测写成，附 5 份脱敏 fixture 和 WBI 测试向量）；完成阶段 1 Flutter 工程骨架、Android/Windows 标识定制、CI workflow；本地通过 analyze、5 项测试与 APK 构建，打 tag `m1-skeleton`。
 - 2026-12-27：用户拍板阶段 1 遗留项（包名 `com.biting.app` 固定；游客默认可用本地收藏/历史；暂不开发 UP 主搜索；歌词先不做；暂未创建 GitHub 仓库），同步修订 `PRD.md`、`AGENTS.md`、`API.md`。完成阶段 2 纯 Dart 协议层（CookieJar + 加密存储 + WBI 签名/Key 缓存 + 扫码登录会话 + 视频搜索/详情/DASH 取流）、Riverpod 状态层与可装机验收 UI；修复单测抓出的 `Max-Age` 时钟源不一致与扫码退出依赖 autoDispose 时序问题；离线测试 47/47 通过，真实 B 站联网冒烟 8/8 通过。
 - 2026-12-27：完成阶段 3 最小可听闭环（`just_audio` + `audio_service` 封装隔离于 Android 目录，纯 Dart `BitingPlaybackService` 处理队列/循环/切音质续播/403 重解析防死循环/预取下一首），接入常驻迷你播放条与全屏播放骨架（无歌词、无视频画面、无倍速/定时），首页详情支持播放全部与选集即播；离线测试 62/62 通过，`flutter analyze lib test tool` 0 issue，联网冒烟全 PASS；构建 arm64 APK 并打 tag `m3-playback`，真机播放项待用户验收。
