@@ -36,9 +36,9 @@ dev_dependencies:
 hooks:
   user_defines:
     cnativeapi:
-      # 桌面壳仅用于 Windows；Android/iOS 不编译也不打包 nativeapi C++ 核心，
-      # 保证移动端包体不增加且不触发桌面原生库初始化（AGENTS 铁律 8）。
-      skip_platforms: [android, ios]
+      # 桌面壳仅用于 Windows；非 Windows 平台（Android/iOS/Linux/macOS）一律跳过 nativeapi
+      # C++ 核心编译与打包，避免移动端包体增加及 Linux CI 测试触发 GTK3/X11 依赖失败（AGENTS 铁律 8）。
+      skip_platforms: [android, ios, linux, macos]
       # 仅保留窗口/托盘/菜单/图像/快捷键/显示器/应用退出模块闭包（80/148 个 cpp），
       # 砍掉屏幕录制、音视频采集、辅助功能等无关模块，大幅缩短本机与 CI 编译时间。
       include_modules:
