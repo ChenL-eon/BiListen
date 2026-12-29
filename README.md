@@ -22,6 +22,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 ## 正式版下载与安装（GitHub Releases）
 
 - 正式版发布页：<https://github.com/ChenL-eon/BiListen/releases>（打 `v*` tag 触发 `.github/workflows/release.yml` 自动构建、校验并发布，无需登录即可下载）。
+- **当前最新正式版**：**[`v0.1.0`（BiTing 首个正式跨端版）](https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0)** —— 包含 `BiTing-0.1.0-android-arm64.apk`、`BiTing-0.1.0-android-universal.apk`、`BiTing-0.1.0-windows-x64.zip` 与 `SHA256SUMS.txt` 共 4 个附件。
 - 下载选择：
   - **Android 主流手机**：`BiTing-<version>-android-arm64.apk`（与历次真机验收一致的 arm64 单包）。
   - **Android 老旧 32 位设备 / 模拟器备用**：`BiTing-<version>-android-universal.apk`（含 `armeabi-v7a` / `arm64-v8a` / `x86_64` 等多 ABI）。
@@ -76,7 +77,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 - **阶段 4b / 5 / 6 的 Windows 实机补验**：已在本机 Windows 上全部完成（`media_kit` 纯音频播放与队列、切音质原进度续播、SQLite 落盘与断点续播误差 0.00s、设置持久化、宽屏 UI 截图逐页核验均通过，详见 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
 - **阶段 6 UI 还原与真机验收修复**：已按用户两张参考稿完成极光渐变 + 翡翠绿主题、右露黑胶、正弦波浪进度、中央光环黑胶钮、个人中心三渐变卡与 Windows 宽屏（≥900px 左侧栏 + 全宽控制台 + 双栏播放页）适配，并完成 Android 真机「方案 A」与搜索焦点释放修复（本地 commit `4e5a6fa`，tag `m6-planA-fix`）。
 - **阶段 7（Windows 桌面壳）**：窗口位置/尺寸/最大化记忆与首帧恢复、点 X 进托盘（可配置）、最小化到托盘可选（默认普通最小化）、托盘右键菜单与动态「播放/暂停」文案、全局媒体键与 `Ctrl+Alt` 备用快捷键、设置页「桌面行为（Windows）」开关卡片均已实现、推送远端并通过 CI 与 Build Windows（里程碑 tag `m7-desktop-shell` 指向 `0f0cfa2`）。
-- **阶段 8（发布收口）**：Android release 改为读取 `android/key.properties` 使用正式密钥库（沿用 `bc17aba4...` 证书指纹，老用户覆盖安装数据保留）并配置 GitHub Actions Secrets；版本号与包名按 `pubspec.yaml` 自动收口（消除 `m7` 硬编码，新增 `app_info_test.dart` 防版本漂移）；新增 `.github/workflows/release.yml` 打 `v*` tag 自动构建双 APK（arm64 + universal）+ Windows 绿色 zip、`SHA256SUMS.txt` 并发布 GitHub Release（详见「正式版下载与安装」与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
+- **阶段 8（发布收口，已完成并正式发布 `v0.1.0`）**：Android release 改为读取 `android/key.properties` 使用正式密钥库（沿用 `bc17aba4...` 证书指纹，老用户覆盖安装数据保留）并配置 GitHub Actions Secrets；版本号与包名按 `pubspec.yaml` 自动收口（消除 `m7` 硬编码，新增 `app_info_test.dart` 防版本漂移）；新增 `.github/workflows/release.yml`，tag `v0.1.0`（指向出包提交 `709d672`）自动发布流水线 run `52525717612` 全绿，已上线 GitHub Release `v0.1.0` 并经线上实际下载复核 4 个附件哈希、签名证书与 ABI 一致（详见「正式版下载与安装」与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
 - 队列暂存内存（App 进程内有效，杀进程重启清空，符合产品定义）。
 
 防发旧包提示：Flutter AOT 的 `libapp.so` 中文字符串按 UTF-16LE 存储、纯英文 Key 按 UTF-8 存储；解包检索特征字符串时需按对应编码核对。

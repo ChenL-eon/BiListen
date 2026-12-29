@@ -530,7 +530,7 @@
 
 ## 阶段 8：发布收口（Android 正式签名、版本/命名统一、GitHub Release 自动发布流水线）
 
-> 状态：开发中（用户已拍板四项方案并授权「推进到正式发布 v0.1.0」：① 沿用 `bc17aba4...` 证书转为独立正式密钥库；② Android 同时发布 arm64 与 universal 两个包；③ 打 `v*` tag 自动创建 GitHub Release；④ 先推 `main` + 手动试跑核验产物，通过后再正式打 `v0.1.0` tag 发布）。精确 commit SHA、Actions run ID 与 Release 附件哈希在最终纯 `docs:` commit 补记。
+> 状态：**已完成并正式发布 `v0.1.0`**（2026-12-29）。用户四项拍板全部落地并经云端实测闭环：① 沿用 `bc17aba4...` 证书转为独立正式密钥库；② Android 同时发布 arm64 与 universal 两个包；③ 打 `v*` tag 自动创建 GitHub Release；④ 先推 `main` + 手动试跑核验产物，通过后再正式打 `v0.1.0` tag 发布。
 
 ### 1. 用户四项拍板与范围冻结
 - **正式签名（手机数据保留）**：将云机历史装机密钥（原 `debug.keystore` 内 `androiddebugkey` 条目，证书 SHA-256 为 `BC:17:AB:A4:BC:1A:23:6B:8E:59:7C:0C:01:76:FC:3B:C1:FB:70:95:C3:54:04:5E:D7:69:AE:B3:76:ED:0D:F8`，有效期 2026-12-18 至 2056-12-10）用 `keytool -importkeystore` **原样导入新建独立正式密钥库 `biting-release.jks`**（PKCS12、新别名 `biting`、32 位随机字母数字强密码，store 与 key 同密码）。**私钥与证书字节不变、仅换密钥库容器与密码，故证书指纹仍为 `bc17aba4...`**，历史交付包装机用户可直接覆盖安装保留登录 Cookie、本地收藏与播放历史。
@@ -544,8 +544,54 @@
 - **日常 `CI`（`build.yml`）兼容**：当 Secrets 存在时日常 main CI 的 arm64 release 包也用正式证书签名并校验指纹（CI 下载包也能覆盖装机），未配 Secrets 的 fork 仓库回退 debug 编译验证；包内 ABI 隔离检查同步启用。
 - **Windows 代码签名**：按既定拍板不做 Authenticode 付费代码签名；包内说明 `tool/windows_package_note.txt` 与 Release 正文均写明 SmartScreen「更多信息→仍要运行」处理方法，并将哈希核对指引更新为 Release 页 `SHA256SUMS.txt` / 哈希表。
 
+### 2. 本地自检、云端试跑与 `v0.1.0` 正式发版实测台账（全部真实执行）
+
+#### 2.1 本地自检与提交链（本机 Windows，`E:\Demo\BiListen`）
+- `dart format`、`flutter analyze lib test tool` → **0 issue**；`flutter test` → **151/151 全部通过**（含新增 `test/core/app_info_test.dart` 版本一致性测试）。
+- 三个 workflow（`build.yml` / `windows.yml` / `release.yml`）全部 `run` 块扫描 **100% 纯 ASCII**（规避 Windows PowerShell 5.1 编码坑）。
+- 提交链（本机 commit 后经云机 git bundle 中继推送至远端 `origin/main`，SHA 完全一致；全程严格精准 `git add -- <files>`，3 个仅 CRLF 差异的 `generated_plugin_registrant.*` / `generated_plugins.cmake` 未提交，`android/key.properties` 与 `dist/` 由 `.gitignore` 忽略，密码泄漏扫描 0 命中）：
+  - 阶段 8 主体提交：`cacef1895d7628abe39bf866ca75f2dfc962fdce`（短 `cacef18`，11 个文件）。
+  - 首轮云端验签正则兼容修复提交：`709d67218fdbd530aae13ba37b84615caecece23`（短 `709d672`，修复 `tool/release_tool.py` 的 `verify-apk-signing` 正则 + `README.md` 排错 16 ⑤⑥）。**该提交即 `v0.1.0` 正式版出包提交**。
+  - 本机最终全量回归（纯文档收口前复跑）：`flutter analyze lib test tool` 0 issue、`flutter test` 151/151 全绿（见本节交付回复真实输出）。
+
+#### 2.2 首轮云端实测抓出的真实问题与最小修复（根因→修复→验证）
+- **问题**：commit `cacef18` 首次推送后，日常 `CI` run `52521450191` 的 Android job 在 `verify-apk-signing` 报 `未能解析出 Signer #1 证书 SHA-256` 退出码 1；首轮试跑 run `52521452084` 也在同一步骤失败（其之前的 arm64 / universal 编译与 ABI 校验均已 success）。
+- **根因（拉取失败 job 纯文本日志查明）**：GitHub runner 预装 `build-tools` 为 **37.0.0**（本机为 **36.0.0**），新版 `apksigner` 输出前缀从 `Signer #1 certificate SHA-256 digest:` 改为 **`V2 Signer: certificate SHA-256 digest:`**（`#1` 后为空格、`V2 Signer` 后带冒号）。APK 本身**签名完全正确**（日志中 SHA-256 就是 `bc17aba4bc1a...0df8`），仅解析正则过严导致误判。
+- **最小修复**：正则改为共用常量 `CERT_DIGEST_RE = r'(?:Signer #1\s+|V\d+\s+Signer:\s+)certificate SHA-256 digest:\s*([0-9a-fA-F]+)'`，对全部匹配项去重后断言集合均为 `bc17aba4...`；本机对旧/新 4 组样例自测 PASS、对本地 `build-tools 36.0.0` 实签 APK 运行 `verify-apk-signing` PASS 后推送 `main`。
+
+#### 2.3 GitHub Actions 全绿记录
+| 工作流与触发方式 | Run ID | Commit | 结果 | URL |
+|---|---|---|---|---|
+| 日常 `CI`（push main） | **`52523614332`** | `709d672` | **`success`**（`quality` 与 Android 正式签名包 `verify-apk` + `verify-apk-signing` 全绿） | https://github.com/ChenL-eon/BiListen/actions/runs/52523614332 |
+| 日常 `Build Windows`（push main） | **`52523614255`** | `709d672` | **`success`**（动态包名 `BiTing-0.1.0-windows-x64.zip` 与 `verify-win-zip` 通过） | https://github.com/ChenL-eon/BiListen/actions/runs/52523614255 |
+| `Release` 手动试跑 `workflow_dispatch`（不建 Release） | **`52523618820`** | `709d672` | **`success`**（Gate、Android 双包、Windows 全 success，`publish` job 按设计 **`skipped`**，远端 Releases 保持 0） | https://github.com/ChenL-eon/BiListen/actions/runs/52523618820 |
+| **`Release` 正式 tag 推送 `v0.1.0`** | **`52525717612`** | `709d672` | **`success`**（`Release Gate`、`Android Signed Release`、`Windows x64 Release Package`、`Create GitHub Release and Upload Verified Assets` 4/4 全 `success`） | https://github.com/ChenL-eon/BiListen/actions/runs/52525717612 |
+
+#### 2.4 手动试跑产物独立下载核验（云机实际下载 Artifact 后复核）
+- 试跑 Artifact `release-pkg-android`、`release-pkg-windows` 实际下载解包后共 3 个文件：
+  - `BiTing-0.1.0-android-arm64.apk`：22,914,673 B，引擎 ABI（含 `libflutter.so` 的目录）= `['arm64-v8a']`；
+  - `BiTing-0.1.0-android-universal.apk`：63,670,696 B，引擎 ABI = `['arm64-v8a', 'armeabi-v7a', 'x86_64']`（注：`--target-platform android-arm64` 单包 `lib/` 目录下也会出现 `armeabi-v7a`/`x86_64` 目录，但里面仅有第三方 AAR 的几十 KB 辅助 `.so`，没有引擎与 AOT 代码，`verify-apk` 按「引擎 ABI」判定，口径准确）；
+  - `BiTing-0.1.0-windows-x64.zip`：含 `biting.exe`（CMake `BINARY_NAME` 为 `biting`）、`flutter_windows.dll`、`libmpv-2.dll`、`data/app.so`、`README.txt`、`app_icon.ico` 等完整文件。
+- 用纯 Python 解析两个 APK 的 `APK Sig Block 42` v2/v3 签名块提取证书 DER，再用 `openssl x509 -fingerprint -sha256` 独立计算，**两个包证书 SHA-256 均为 `bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8`**。
+
+#### 2.5 正式 Release `v0.1.0` 与线上附件实际下载复核
+- **Tag**：annotated tag `v0.1.0`，tag 对象 SHA `bad330683940817c11900a302e7f1910b4027b56`，指向出包提交 `709d67218fdbd530aae13ba37b84615caecece23`（远端 `refs/tags/v0.1.0^{}` 已核对一致）。
+- **Release**：ID `502405533`，标题 `BiTing v0.1.0`，`draft=false`、`prerelease=false`，`target_commitish=709d67218fdbd530aae13ba37b84615caecece23`。
+- **正式 Release 地址**：**<https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0>**
+- **线上附件独立复核**：通过 `browser_download_url` 实际下载全部 4 个附件到独立目录，逐个计算真实字节数、MD5、SHA-256，与 `SHA256SUMS.txt`、Release 正文哈希表格三方交叉比对**100% 一致**，正文无任何 `{{` 占位符残留：
+
+| 正式附件名 | 字节数 | 大小 | MD5 | SHA-256 |
+|---|---:|---:|---|---|
+| `BiTing-0.1.0-android-arm64.apk` | 22,914,673 | 21.85 MB | `f5c542977ce0b0d7bc6fe719a2c0d885` | `eb6e18caa7305606ddaff68c060fdf09d784e13110c07228a3429e1b9b327baf` |
+| `BiTing-0.1.0-android-universal.apk` | 63,670,696 | 60.72 MB | `2f6c545d9ce8a6117f15e7ea2f39f919` | `3446ac25fb0f4ec9c540ec62350e78f81b7104d67d1e5f3691bfb9776ff80c36` |
+| `BiTing-0.1.0-windows-x64.zip` | 21,851,465 | 20.84 MB | `4a58ea89ff422e3ad71f293965e9fa82` | `631214c295f68eee5cccad8d463318da1ffeb18ff3687f9f3bc806172574bede` |
+| `SHA256SUMS.txt` | 上述 3 项 GNU 格式 SHA-256 清单 | — | — | 与实际下载文件逐项一致 |
+
+- **线上 APK 独立验签与 ABI 复验**：对 Release 实际下载的两个 APK 再次从 APK Signing Block 解析证书 DER 并用 openssl 计算 SHA-256，**两者均为 `bc17aba4...`**；arm64 包引擎 ABI 仅 `arm64-v8a`，universal 包引擎 ABI 为 `arm64-v8a` / `armeabi-v7a` / `x86_64`；Windows zip 关键可执行文件与 DLL 完整。
+- **未执行项如实说明（验收诚信铁律）**：正式发布包尚未在用户实体手机上执行「覆盖安装并核对登录态/收藏/历史保留」的真机操作（本轮用户未要求连接真机），已提供 Release 正式 arm64 包与本机预先打好的同证书 arm64 包供覆盖装机验收；密钥库 `E:\DevTools\biting-signing\biting-release.jks` 与密码文件 `KEYSTORE_INFO.txt` 待用户自行打开并做离线备份。
+
 ## 变更日志
-- 2026-12-29：阶段 8（发布收口）开发启动，用户拍板沿用 `bc17aba4...` 证书转独立正式库（免卸载保数据）、发 arm64 + universal 双 APK、打 `v*` tag 自动建 GitHub Release 并授权推进到正式发布 `v0.1.0`。完成正式密钥库生成（AES-256 加密跨机迁移）、本机 `key.properties` 配置与 GitHub 4 项 Secrets 写入；实现 `build.gradle.kts` 正式签名配置、`tool/release_tool.py`、`tool/release_notes.md`、`.github/workflows/release.yml`、版本一致性单测与日常 CI 包名去 `m7` 收口。本地自检、云端试跑与 `v0.1.0` 正式发版实测结果由后续 commit 补记。
+- 2026-12-29：**阶段 8（发布收口）正式完成并发布 `v0.1.0`（本条由纯 `docs:` commit 补记，仅改 `docs/PROGRESS.md` 与 `README.md`，不改动出包代码与 tag）**：出包提交 `709d67218fdbd530aae13ba37b84615caecece23`（前置阶段 8 主体提交 `cacef18` + `apksigner` 37.x `V2 Signer` 输出格式兼容修复）；日常 `CI`（`52523614332`）、`Build Windows`（`52523614255`）、`Release` 手动试跑（`52523618820`，`publish` 按预期跳过）与正式 tag 推送触发的 `Release`（`52525717612`）全部 `success`。正式发布页 <https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0> 已上线，4 个正式附件（arm64 APK、universal APK、Windows zip、`SHA256SUMS.txt`）已从线上实际下载复核字节数、MD5、SHA-256 与 `SHA256SUMS.txt`/正文哈希表完全一致，两个 APK 独立解析证书指纹均为 `bc17aba4...`。待用户在实体手机上做正式包覆盖装机数据保留确认与密钥离线备份。
 - 2026-12-27：**阶段 7 远端 CI 与 Build Windows 双双全绿与绿色包三重核验通过（纯文档补记，忽略 CI 触发）**：
   - 修复链：在 `eb145e1` 之后推入 `83953f2`（`skip_platforms` 补 `linux/macos`）与 `0f0cfa2`（修正 `windows.yml` 的 `upload-artifact` `path` 残留旧名 `BiTing-0.1.0-m5-windows-x64.zip` 导致只上传 229 字节 MD5 清单的问题，同步将 tag `m7-desktop-shell` 对齐到 `0f0cfa2`）。`origin/main` 最终提交为 `0f0cfa2a6934fdcda84a9f84ad98648742edd545`，本阶段连同前置本地未推 commit `9e47704`、`ae3c7d5`、`4e5a6fa` 及 tag `m6-figma-ui`、`m6-planA-fix` 均已同步至 GitHub（本地本机无 GitHub 代理直连超时，推送经云机 git bundle 中继完成，SHA 完全一致）。
   - **远程 CI（`.github/workflows/build.yml`）**：run **`52132102205`**（commit `0f0cfa2`，URL `https://github.com/ChenL-eon/BiListen/actions/runs/52132102205`）→ **conclusion = `success`**：`quality` job（Ubuntu 3.50.4 下 `flutter analyze` 0 issue + `flutter test` 全绿）`success`；`android` job（`flutter build apk --release --target-platform android-arm64` 云端编译）`success`。
@@ -568,6 +614,6 @@
 - 2026-12-27：完成阶段 4b 代码与本地验证（`media_kit` 端口隔离 + `MediaKitAudioEngine` + Windows 分支接入 + 403 文本扩展 + 12 项新测试，总计 88/88 通过、analyze 0 issue、冒烟 ALL_PASSED）；推送到公开仓库 `https://github.com/ChenL-eon/BiListen`（复用云主机现有 credential helper，scopes 含 `repo`/`workflow`，无需用户提供新 token），远程 CI 与 Build Windows 均跑通全绿；产出并三重核验 Windows 绿色包 `BiTing-0.1.0-m4b-windows-x64.zip`（MD5 `351916fd67b13a8096251a702f326065`），tag `m4b-windows-playback` 精确指向构建提交 `abd12b5`，交付用户 Windows 实机验收。
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
-## 下一阶段任务包预览（阶段 8 正式发布完成后收口 v0.1.0）
-- **当前阶段**：阶段 8（发布收口）——正式签名统一、包名与版本收口、`release.yml` 自动发布流水线、GitHub Releases `v0.1.0` 发布与线上附件复核（精确结果由纯文档 commit 补记）。
-- **发布后用户验收项**：用手机直接覆盖安装正式 arm64 包（`BiTing-0.1.0-android-arm64.apk`，无需卸载）确认登录态、本地收藏与播放历史完整保留；在 Windows 解压正式绿色 zip 运行 `biting.exe` 复核版本号 `0.1.0 (1)` 与托盘/热键使用正常；确认已离线备份 `biting-release.jks` 与密码。
+## 项目发布状态与后续可选验收（v0.1.0 已正式发布）
+- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。后续新版本只需按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
+- **发布后用户亲手确认项（可选/非阻塞开发）**：① 在实体手机上用 Release 页的 `BiTing-0.1.0-android-arm64.apk`（或本地预打同证书包）直接覆盖安装（无需卸载），确认登录 Cookie、本地收藏与播放历史完整保留；② 在 Windows 完整解压正式 zip 运行 `biting.exe`，在设置页「关于」核对版本 `0.1.0 (1)`；③ 将 `E:\DevTools\biting-signing\biting-release.jks` 与 `KEYSTORE_INFO.txt`（密码）备份到 U 盘/移动硬盘等离线介质妥善保存（**后续所有版本必须沿用此密钥签名，丢失将无法覆盖升级**）。
