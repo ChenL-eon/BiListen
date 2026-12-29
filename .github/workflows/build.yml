@@ -74,8 +74,28 @@ jobs:
           echo "org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" >> android/gradle.properties
           echo "org.gradle.workers.max=2" >> android/gradle.properties
 
+      - name: 配置正式签名（若 Secrets 已配置则使用正式证书，否则回退 debug 编译验证）
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            python3 tool/release_tool.py setup-keystore
+            echo "CI_USES_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "CI_USES_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_BASE64 secret not set; fallback to debug signing for compile check."
+          fi
+
       - name: Build release APK (arm64, 云端编译验证用)
-        run: flutter build apk --release --target-platform android-arm64
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          python3 tool/release_tool.py verify-apk build/app/outputs/flutter-apk/app-release.apk --mode arm64
+          if [ "$CI_USES_RELEASE_SIGNING" = "true" ]; then
+            python3 tool/release_tool.py verify-apk-signing build/app/outputs/flutter-apk/app-release.apk
+          fi
 
       - name: Upload CI APK artifact
         uses: actions/upload-artifact@v4
@@ -83,3 +103,7 @@ jobs:
           name: biting-android-ci-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+
+      - name: Cleanup temporary keystore files
+        if: always()
+        run: python3 tool/release_tool.py cleanup-keystore

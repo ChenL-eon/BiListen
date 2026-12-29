@@ -1,7 +1,29 @@
+import java.io.File
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// 阶段 8 正式签名收口：存在 android/key.properties（gitignore 已忽略，绝不入库）时使用正式密钥库，
+// 否则回退 debug 签名仅供本地或云端编译验证（正式 release.yml 流水线会额外强校验证书指纹，禁止 debug 包冒充正式版）。
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
+}
+val hasReleaseKeystore = keystorePropertiesFile.exists() &&
+    !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
+    !keystoreProperties.getProperty("keyAlias").isNullOrBlank()
+
+if (hasReleaseKeystore) {
+    logger.lifecycle("BiTing Android release signing: use key.properties release keystore")
+} else {
+    logger.lifecycle("BiTing Android release signing: key.properties missing, fallback to debug signing (compile check only)")
 }
 
 android {
@@ -29,11 +51,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("bitingRelease") {
+                val rawStoreFile = keystoreProperties.getProperty("storeFile")
+                val candidate = File(rawStoreFile)
+                storeFile = if (candidate.isAbsolute) candidate else rootProject.file(rawStoreFile)
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("bitingRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             // 保留 R8 代码压缩，并通过 proguard-rules.pro 防止 AudioServiceActivity 被合并删除
             isMinifyEnabled = true
             proguardFiles(
