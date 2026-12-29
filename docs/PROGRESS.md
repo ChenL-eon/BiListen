@@ -590,7 +590,42 @@
 - **线上 APK 独立验签与 ABI 复验**：对 Release 实际下载的两个 APK 再次从 APK Signing Block 解析证书 DER 并用 openssl 计算 SHA-256，**两者均为 `bc17aba4...`**；arm64 包引擎 ABI 仅 `arm64-v8a`，universal 包引擎 ABI 为 `arm64-v8a` / `armeabi-v7a` / `x86_64`；Windows zip 关键可执行文件与 DLL 完整。
 - **未执行项如实说明（验收诚信铁律）**：正式发布包尚未在用户实体手机上执行「覆盖安装并核对登录态/收藏/历史保留」的真机操作（本轮用户未要求连接真机），已提供 Release 正式 arm64 包与本机预先打好的同证书 arm64 包供覆盖装机验收；密钥库 `E:\DevTools\biting-signing\biting-release.jks` 与密码文件 `KEYSTORE_INFO.txt` 待用户自行打开并做离线备份。
 
+## 阶段 9A：B 站云端收藏夹与云端播放历史只读展示（二期第 1 项）
+
+> 2026-12-29 用户从二期列表中拍板开发 4 项（9A 云端只读 → 9B Windows SMTC → 9C 歌词与桌面歌词 → 9D 密码/短信登录），指令「全按你的推荐来」授权同步修改 `AGENTS.md` 与 `docs/PRD.md` 范围条款；约定每阶段只做本地 commit、未经确认不 push 不打 tag。本节为 **9A** 交付记录。
+
+### 9A.1 实现范围与边界
+- **入口与视觉**：资料库 `LibraryPage` 顶部胶囊 Tab 由 2 个扩为 **3 个**：「本地收藏」「播放历史」（文字、`initialTab: 0/1` 与原测试 Key 完全不变）+ 第 3 个 `Key('library_cloud_tab')`「云端」（`maxWidth` 360→480，沿用阶段 6 极光翡翠绿设计 tokens）。懒加载：未点开「云端」Tab 不发任何云端请求。
+- **未登录态**：显示极光翡翠绿登录引导卡（「登录后查看 B 站云端」），按钮 `Key('cloud_login_button')` 跳转 `QrLoginPage`；扫码成功后 `AuthController.refreshAfterLogin()` 触发 `authStateProvider` 更新，`cloudFoldersProvider`/`cloudHistoryProvider` 因 `ref.watch(authStateProvider)` 自动拉取。
+- **云端收藏夹**：子胶囊切换「云端收藏夹」（`Key('cloud_subtab_folders')`）/「云端历史」（`Key('cloud_subtab_history')`）与刷新按钮（`Key('cloud_refresh_button')`），支持下拉刷新与错误重试（`Key('cloud_retry_button')`）。列表项 `ValueKey('cloud_folder_${folder.id}')` 点击进入二级页 `CloudFolderDetailPage`（分页加载、下拉刷新、「播放列表」按钮 `Key('cloud_folder_play_all_button')` 仅将 `canPlayAudio` 条目入队）。条目 `ValueKey('cloud_media_${item.id}')`：`type == 2 && bvid.isNotEmpty` 可起播，`TrackRef.cid` 传 `null` 由播放前详情补全；`type != 2`（如音频合集 `type=3`）原样展示并标注「非视频收藏（类型 X）」，点击仅弹 SnackBar 提示不调起播（SnackBar 改为 `hideCurrentSnackBar()` 后再弹，连点立即反馈）。
+- **云端播放历史**：子页使用 `history/cursor` 游标分页（`max=0, viewAt=0, business=''` 起步），`cursor.max == 0` 判定无下一页，`loadMore()` 防并发重入、按 `bvid|cid|viewAt` 去重合并、加载失败恢复状态并由 UI catch 弹提示不闪整屏错误。点击条目传 `history.cid` 起播；`progress > 0` 且（`duration <= 0` 或 `progress < duration - 3`）时传 `initialPosition` 断点续播，否则从头播。
+- **协议层与铁律合规**：
+  - `CloudLibraryRepository` 只发 3 个只读 GET（`/x/v3/fav/folder/created/list-all`、`/x/v3/fav/resource/list`、`/x/web-interface/history/cursor`），路径不含 `/wbi/` 不发 `w_rid`，不碰任何写接口、不需要 csrf；Cookie 由 `BiliClient` 的 `CookieJar` 统一携带。
+  - **铁律 12**：协议层对 `list`/`medias` 完整解析返回，**不按 `type` 或 10 分钟时长做任何过滤**（`API.md` 5.2 已同步修正），非视频提示只在 UI 层。
+  - **本地/云端严格隔离**：云端页面与仓储绝不调用 `LibraryService` 写入、绝不写本地 SQLite、绝不调 B 站写接口。只有用户主动点起播某条内容时，既有的全局 `history_recorder` 会照常把「这次本机真实播放行为」记入本地历史（产品预期行为），UI 文案如实写「不修改 B 站数据，不批量写入本地收藏/历史」。
+  - **零新增依赖**：`pubspec.yaml` / `pubspec.lock` 未改动。
+
+### 9A.2 自检与验证结果（真实执行输出）
+- **离线测试与静态检查**：
+  - `dart format`：涉及文件已全部格式化。
+  - `flutter analyze lib test tool` → `No issues found!`（0 issue）。
+  - `flutter test` → **`00:08 +162: All tests passed!`**（原 151 条 + 9A 新增 11 条全绿；含真实线上完整 JSON fixture `cloud_fav_resource_online.json` 类型断言、3 个新 fixture 协议解析、鉴权 Cookie 透传、-101/-412 映射、非视频条目不丢弃、游标去重分页、未登录不自动发请求与 widget 交互跳转）。
+- **真实 B 站线上匿名只读冒烟（2026-12-29 本机 `BiliClient` 实跑，非模拟）**：
+  - 游客 buvid 暖机通过；搜索 `洛天依` → `view` 取样本 UP 主 `mid=36081646`。
+  - 匿名 `list-all` 返回 **`code=0` 共 18 个收藏夹**，首个 `id=90917946`、`fid=909179`（线上证实 `id` 与 `fid` 不同）、`title=默认收藏夹`、`mediaCount=26`。
+  - 匿名 `resource/list`（`media_id=90917946`）返回 **`code=0` 共 5 条、`hasMore=true`**：线上真实字段类型实测 `duration=229`（**int 秒**）、`type=2`（**int**）、`bvid` 直接返回、`upper.name=洛天依`、`cover` 为 `http://...`（客户端已规范化为 `https://`）。原样截取前 4 条存入 `test/fixtures/cloud_fav_resource_online.json`（公开稿件数据，无用户隐私）。
+  - 匿名 `history/cursor` 返回 **`code=-101`（「账号未登录」）**，符合预期。
+  - 临时冒烟脚本已删除，仓库无残留。
+- **Windows 实机构建与实窗验证**：
+  - `flutter build windows --release` **构建成功**（产物 `build/windows/x64/runner/Release/biting.exe`）。
+  - 本机真实 `biting.exe` 实窗鼠标点击抓图（`PrintWindow` 实测图片保存在 `.refs/win_acceptance/s9a_09_library_three_tabs.jpg` 与 `s9a_11_cloud_guest_card.jpg`）：确认资料库标题、「本地收藏 / 播放历史 / 云端」三胶囊 Tab、原 2 条本地收藏完好显示、「云端」选中态白胶囊与游客登录引导卡（云图标 + 「登录后查看 B 站云端」+「扫码登录 B 站」按钮）视觉渲染正常；验证后测试窗口已最小化留在任务栏、前台焦点归还原窗口。
+- **未执行项（按验收诚信铁律如实标注，严禁视为已通过）**：
+  - 真实账号登录 Cookie 下的**私密收藏夹可见性、登录后云端收藏夹详情线上翻页、云端播放历史真实数据展示与 `cursor` 翻页、点击历史条目 `initialPosition` 线上断点续播**尚未执行，**待用户扫码登录后亲手实机验收**。
+  - Android 端 APK 本轮未重新出包装机（9A 代码跨端共用无平台分支，待后续 9A~9D 完成后统一或按用户节奏出包）。
+  - 按约定**仅本地 commit，未 push、未打 tag**。
+
 ## 变更日志
+- 2026-12-29：**阶段 9A（云端收藏夹与云端播放历史只读展示）开发完成并本地提交**：资料库扩为 3 Tab（新增「云端」，懒加载），含未登录引导卡、云端收藏夹列表/二级详情分页/可播条目队列播放、非视频条目原样展示与 UI 提示、云端历史 `cursor` 游标分页去重与 `progress` 断点续播；`AGENTS.md` / `PRD.md` / `API.md` 已同步授权范围与接口实测记录；新增 4 份 fixture（含 1 份 2026-12-29 真线上响应 `cloud_fav_resource_online.json`）与 11 项单测/widget 测试。`analyze` 0 issue、`test` 162/162 全绿、Windows release 构建成功并实窗截图核验游客态 UI；匿名线上只读冒烟通过（公开收藏夹列表/夹内资源 `code=0`、匿名历史 `-101`）。账号登录态下私密收藏夹/云端历史翻页与续播待用户扫码实机验收。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 8（发布收口）正式完成并发布 `v0.1.0`（本条由纯 `docs:` commit 补记，仅改 `docs/PROGRESS.md` 与 `README.md`，不改动出包代码与 tag）**：出包提交 `709d67218fdbd530aae13ba37b84615caecece23`（前置阶段 8 主体提交 `cacef18` + `apksigner` 37.x `V2 Signer` 输出格式兼容修复）；日常 `CI`（`52523614332`）、`Build Windows`（`52523614255`）、`Release` 手动试跑（`52523618820`，`publish` 按预期跳过）与正式 tag 推送触发的 `Release`（`52525717612`）全部 `success`。正式发布页 <https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0> 已上线，4 个正式附件（arm64 APK、universal APK、Windows zip、`SHA256SUMS.txt`）已从线上实际下载复核字节数、MD5、SHA-256 与 `SHA256SUMS.txt`/正文哈希表完全一致，两个 APK 独立解析证书指纹均为 `bc17aba4...`。待用户在实体手机上做正式包覆盖装机数据保留确认与密钥离线备份。
 - 2026-12-27：**阶段 7 远端 CI 与 Build Windows 双双全绿与绿色包三重核验通过（纯文档补记，忽略 CI 触发）**：
   - 修复链：在 `eb145e1` 之后推入 `83953f2`（`skip_platforms` 补 `linux/macos`）与 `0f0cfa2`（修正 `windows.yml` 的 `upload-artifact` `path` 残留旧名 `BiTing-0.1.0-m5-windows-x64.zip` 导致只上传 229 字节 MD5 清单的问题，同步将 tag `m7-desktop-shell` 对齐到 `0f0cfa2`）。`origin/main` 最终提交为 `0f0cfa2a6934fdcda84a9f84ad98648742edd545`，本阶段连同前置本地未推 commit `9e47704`、`ae3c7d5`、`4e5a6fa` 及 tag `m6-figma-ui`、`m6-planA-fix` 均已同步至 GitHub（本地本机无 GitHub 代理直连超时，推送经云机 git bundle 中继完成，SHA 完全一致）。
@@ -615,5 +650,5 @@
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
 ## 项目发布状态与后续可选验收（v0.1.0 已正式发布）
-- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。后续新版本只需按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
+- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地完成待登录态验收与 push 确认）→ 9B（Windows SMTC）→ 9C（LRC 与 Windows 桌面歌词）→ 9D（密码/短信登录）** 顺序推进，每阶段仅本地 commit、未经确认不 push。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
 - **发布后用户亲手确认项（可选/非阻塞开发）**：① 在实体手机上用 Release 页的 `BiTing-0.1.0-android-arm64.apk`（或本地预打同证书包）直接覆盖安装（无需卸载），确认登录 Cookie、本地收藏与播放历史完整保留；② 在 Windows 完整解压正式 zip 运行 `biting.exe`，在设置页「关于」核对版本 `0.1.0 (1)`；③ 将 `E:\DevTools\biting-signing\biting-release.jks` 与 `KEYSTORE_INFO.txt`（密码）备份到 U 盘/移动硬盘等离线介质妥善保存（**后续所有版本必须沿用此密钥签名，丢失将无法覆盖升级**）。

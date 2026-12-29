@@ -1,0 +1,44 @@
+{
+  "code": 0,
+  "message": "OK",
+  "ttl": 1,
+  "data": {
+    "cursor": {
+      "max": 1188888888888,
+      "view_at": 1766998800,
+      "business": "archive"
+    },
+    "list": [
+      {
+        "title": "云端历史歌曲一（脱敏）",
+        "long_title": "",
+        "cover": "//i1.hdslb.com/bfs/archive/hist_cover_1.jpg",
+        "duration": 185,
+        "author_name": "测试音乐人C",
+        "view_at": 1766998800,
+        "progress": 60,
+        "history": {
+          "oid": 1188888888888,
+          "bvid": "BV1yy411c7mE",
+          "cid": 2300000001,
+          "business": "archive"
+        }
+      },
+      {
+        "title": "云端历史歌曲二（脱敏）",
+        "long_title": "",
+        "cover": "http://i2.hdslb.com/bfs/archive/hist_cover_2.jpg",
+        "duration": 242,
+        "author_name": "测试音乐人D",
+        "view_at": 1766995000,
+        "progress": 0,
+        "history": {
+          "oid": 1188888888777,
+          "bvid": "BV1zz411c7mF",
+          "cid": 2300000002,
+          "business": "archive"
+        }
+      }
+    ]
+  }
+}

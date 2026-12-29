@@ -10,21 +10,23 @@ import '../../player/playback_providers.dart';
 import '../../widgets/aurora_backdrop.dart';
 import '../../widgets/bili_cover_image.dart';
 import '../../widgets/mini_player_bar.dart';
+import 'cloud_library_page.dart';
 import 'library_providers.dart';
 
-/// 本地资料库页（PRD 第 3/4 节）：收藏与历史两个子 Tab，纯本地存储，游客默认可用。
+/// 资料库页（PRD 第 4 节）：本地收藏、播放历史两个纯本地 Tab + 云端只读 Tab。
 ///
-/// 阶段 6 视觉升级：极光浅底 + 圆角白卡 + 珊瑚红收藏心形；业务与测试定位 Key 原样保留。
+/// 本地收藏与历史仍只存本地 SQLite（游客默认可用）；「云端」Tab 为阶段 9A 新增，
+/// 只在线读取展示 B 站云端收藏夹与历史，不写入本地库也不修改 B 站。
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key, this.initialTab = 0});
 
-  /// 0 = 本地收藏，1 = 播放历史。
+  /// 0 = 本地收藏，1 = 播放历史，2 = 云端（只读）。
   final int initialTab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       initialIndex: initialTab,
       child: Scaffold(
         backgroundColor: AppTokens.canvasBg,
@@ -43,7 +45,7 @@ class LibraryPage extends ConsumerWidget {
                 AppTokens.spaceSm,
               ),
               child: Container(
-                constraints: const BoxConstraints(maxWidth: 360),
+                constraints: const BoxConstraints(maxWidth: 480),
                 height: 44,
                 decoration: BoxDecoration(
                   color: AppTokens.surfaceSoft,
@@ -70,6 +72,7 @@ class LibraryPage extends ConsumerWidget {
                   tabs: const [
                     Tab(text: '本地收藏'),
                     Tab(text: '播放历史'),
+                    Tab(key: Key('library_cloud_tab'), text: '云端'),
                   ],
                 ),
               ),
@@ -87,7 +90,7 @@ class LibraryPage extends ConsumerWidget {
                   maxWidth: AppTokens.contentMaxWidth,
                 ),
                 child: const TabBarView(
-                  children: [_FavoritesTab(), _HistoryTab()],
+                  children: [_FavoritesTab(), _HistoryTab(), CloudLibraryTab()],
                 ),
               ),
             ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'auth_repository.dart';
 import 'bili_client.dart';
+import 'cloud_library_repository.dart';
 import 'content_repository.dart';
 import 'cookie/cookie_jar.dart';
 import 'cookie/cookie_store.dart';
@@ -32,4 +33,8 @@ final authRepositoryProvider = Provider<AuthRepository>(
 
 final contentRepositoryProvider = Provider<ContentRepository>(
   (ref) => ContentRepository(ref.watch(biliClientProvider)),
+);
+
+final cloudLibraryRepositoryProvider = Provider<CloudLibraryRepository>(
+  (ref) => CloudLibraryRepository(ref.watch(biliClientProvider)),
 );

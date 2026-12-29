@@ -1,0 +1,47 @@
+{
+  "code": 0,
+  "message": "0",
+  "ttl": 1,
+  "data": {
+    "info": {
+      "id": 2012345678,
+      "fid": 123456789,
+      "title": "纯音乐循环（脱敏）"
+    },
+    "medias": [
+      {
+        "id": 4160000001,
+        "type": 2,
+        "title": "洛天依原创曲 试听版（脱敏）",
+        "cover": "//i0.hdslb.com/bfs/archive/cloud_cover_1.jpg",
+        "intro": "脱敏简介",
+        "duration": 213,
+        "bvid": "BV1xx411c7mD",
+        "upper": {
+          "mid": 12345,
+          "name": "测试音乐人A",
+          "face": ""
+        },
+        "attr": 0
+      },
+      {
+        "id": 2200000002,
+        "type": 3,
+        "title": "文章或非视频收藏条目（脱敏）",
+        "cover": "",
+        "intro": "非视频稿件类型用于验证协议层不过滤",
+        "duration": 0,
+        "bvid": "",
+        "upper": {
+          "mid": 0,
+          "name": "专栏作者B",
+          "face": ""
+        },
+        "attr": 0
+      }
+    ],
+    "has_more": true,
+    "next": 2,
+    "total": 2
+  }
+}

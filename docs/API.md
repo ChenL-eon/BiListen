@@ -346,30 +346,33 @@ String wbiEncode(String value) =>
 
 ---
 
-## 5. 收藏与历史（v0.1 以本地存储为主）
+## 5. 收藏与历史（本地存储为主 + 阶段 9A 云端只读）
 
-- **产品约定（对应 PRD）**：BiTing v0.1 的「收藏/取消收藏、本地历史记录」是**应用本地功能**（用本地数据库存储 `bvid`/`cid`/标题/封面/UP主/时长/收藏或播放时间），**不调用 B 站写收藏接口**，因此不需要 `csrf`，也避免写操作触发风控。与 BiliPod 本地 Room `FavoriteDao`/`PlayHistoryDao` 的做法一致。
-- **可选：只读同步用户自己的 B 站收藏夹 / 历史（若纳入 v0.1 再实现，接口已登记如下）**：
+- **产品约定（对应 PRD 与 AGENTS 铁律 12）**：BiTing 的「本地收藏 / 本地历史」始终是**应用本地功能**（本地 SQLite 存储 `bvid`/`cid`/标题/封面/UP主/时长/收藏或播放时间），**不调用 B 站写收藏接口、不上传本地记录**。
+- **阶段 9A 已落地（2026-12-29 用户拍板）**：资料库新增第 3 个 Tab「云端」，在登录态下**只读**调用以下 3 个接口（全部 GET、路径不含 `/wbi/` 不签名、无需 csrf、由 `BiliClient` 自动携带 `CookieJar` 中的登录 Cookie）。**只在线展示与点击起播，不把云端列表写入本地 SQLite；协议层对 `list`/`medias` 完整解析不按时长/类型丢弃，非视频条目由 UI 显式标注并提示。**
+- **未在客户端实现（仍不做）**：写入 B 站收藏、同步本地收藏到 B 站、删除 B 站云端历史等一切写接口。
 
 ### 5.1 用户创建的收藏夹列表（只读，需登录）
 
 - `GET https://api.bilibili.com/x/v3/fav/folder/created/list-all`
-- 参数：`up_mid`（int，用户 mid） | **签名**：否（路径不含 `/wbi/`） | **需登录 Cookie**
-- 响应 `data.list`：`id`（int，**收藏夹 media_id**，注意叫 `id` 不是 `fid`）、`fid`（int）、`title`（string）、`media_count`（int）、`mid`（int）。
+- 参数：`up_mid`（int，用户 mid） | **签名**：否（路径不含 `/wbi/`） | **Cookie**：UI 仅登录态查询（查自己的全部收藏夹含私密夹需登录）；**2026-12-29 线上匿名实测**：传公开 UP 主 `up_mid` 未登录亦返回 `code=0`（样本返回 18 个公开收藏夹，`id=90917946` 与 `fid=909179` 确认不同）
+- 响应 `data.list`（未创建收藏夹时可能为 null，客户端按空列表处理）：`id`（int，**收藏夹 media_id**，注意叫 `id` 不是 `fid`）、`fid`（int）、`title`（string）、`media_count`（int）、`mid`（int）。
 
 ### 5.2 收藏夹内容（只读，需登录）
 
 - `GET https://api.bilibili.com/x/v3/fav/resource/list`
-- 参数：`media_id`（int，传上一接口的 `id`）、`pn`（int，默认 1）、`ps`（int，默认 20）、`platform`（`web`） | **签名**：否 | **需登录 Cookie**
+- 参数：`media_id`（int，传上一接口的 `id`）、`pn`（int，默认 1）、`ps`（int，默认 20）、`platform`（`web`） | **签名**：否 | **Cookie**：UI 仅登录态查询（**2026-12-29 线上匿名实测**：公开收藏夹 `media_id=90917946` 未登录返回 `code=0`）
 - 响应 `data`：`medias`（list，可能 null）、`has_more`（bool，是否还有下一页）。
-- `medias[]`：`id`（int）、`bvid`（string?）、`title`（string?）、`cover`（string?，不是 pic）、`duration`（int 秒）、`type`（int，**2 表示视频稿件**，过滤非 `2`）、`upper`（object，`name` string）。
+- `medias[]`：`id`（int）、`bvid`（string?）、`title`（string?）、`cover`（string?，不是 pic，线上实测为 `http://i*.hdslb.com/...` 由客户端规范化 `https://`）、`duration`（int 秒，2026-12-29 线上实测为 `int` 如 `229`）、`type`（int，**2 表示视频稿件**）、`upper`（object，`name` string）。
+- **协议与 UI 职责边界（铁律 12）**：协议层保留 `type` 并原样返回所有条目；列表无 `cid`，`TrackRef.cid` 传 `null` 由播放前详情补全并缓存；UI 对 `type != 2` 或 `bvid` 为空的条目标注「非视频收藏（类型 X）」并在点击时给出提示、不强行起播、不静默丢弃。
 
 ### 5.3 B 站云端播放历史（只读，需登录）
 
 - `GET https://api.bilibili.com/x/web-interface/history/cursor`
-- 参数：`max`（int，首次 0）、`view_at`（int，首次 0）、`business`（string，默认空串） | **签名**：否 | **需登录 Cookie**
-- 响应 `data`：`list`（list，可能 null）、`cursor`（object：`max` int、`view_at` int，**`cursor.max == 0` 表示没有下一页**，下一页传 `max = cursor.max`、`view_at = cursor.view_at`）。
-- `list[]`：`title`、`cover`、`duration`（int 秒）、`author_name`、`view_at`（int 秒级时间戳）、`history`（object：`bvid`、`cid` int、`oid` int、`business` string）。
+- 参数：`max`（int，首次 0）、`view_at`（int，首次 0）、`business`（string，默认空串） | **签名**：否 | **需登录 Cookie**（**2026-12-29 线上匿名实测**：未登录返回 `code=-101`，客户端 `friendlyMessage` 映射为「账号未登录」）
+- 响应 `data`：`list`（list，可能 null）、`cursor`（object：`max` int、`view_at` int、`business` string，**`cursor.max == 0` 表示没有下一页**，下一页传 `max = cursor.max`、`view_at = cursor.view_at`、`business = cursor.business`）。
+- `list[]`：`title`、`cover`、`duration`（int 秒）、`author_name`、`view_at`（int 秒级时间戳）、`progress`（int 秒，上次观看进度，部分条目可能为 0 或缺省，客户端按 0 兜底）、`history`（object：`bvid`、`cid` int、`oid` int、`business` string）。
+- 客户端行为：点击条目用 `history.bvid` + `history.cid` 构造 `TrackRef` 直接起播；`progress > 0` 且距结尾超过 3 秒时通过 `playTrack(initialPosition:)` 断点续播。分页合并按 `bvid|cid|view_at` 去重防游标边界重复。
 
 ---
 
@@ -383,7 +386,7 @@ String wbiEncode(String value) =>
 
 ---
 
-## 7. 单测 fixture 清单（已入库 `test/fixtures/`，均为 2026-12-26 真实响应精简脱敏）
+## 7. 单测 fixture 清单（已入库 `test/fixtures/`，来源与脱敏方式逐份注明）
 
 | fixture 文件 | 对应接口 | 内容与脱敏说明 |
 |---|---|---|
@@ -392,6 +395,10 @@ String wbiEncode(String value) =>
 | `test/fixtures/search.json` | `x/web-interface/wbi/search/type`（`search_type=video`） | `code=0`、`numPages`、`result` 前 3 条；标题/UP主已替换为 `<脱敏标题>`/`<脱敏UP主>`，字段名与类型为真实返回 |
 | `test/fixtures/view.json` | `x/web-interface/wbi/view` | `code=0`，含 `bvid`、`aid`、`pic`、`rights` 全部真实布尔位字段、`owner`、`pages` 前 3 项；标题/简介/UP主脱敏 |
 | `test/fixtures/playurl.json` | `x/player/wbi/playurl` | 未登录真实 3 个音频流（id `30216`/`30232`/`30280`，真实 `bandwidth`/`mime_type`/`codecid`），`base_url` 已脱敏为占位地址（避免写入真实时效直链） |
+| `test/fixtures/fav_folder_list.json` | `x/v3/fav/folder/created/list-all` | 阶段 9A 按真实字段结构构造的脱敏样例：2 个收藏夹，覆盖 `id`≠`fid` 区分与 `media_count` |
+| `test/fixtures/fav_resource_list.json` | `x/v3/fav/resource/list` | 阶段 9A 脱敏样例：含 1 条 `type=2` 视频（协议相对 `cover`）+ 1 条 `type=3` 非视频（空 `bvid`），用于验证协议层不丢弃非视频条目、`has_more` 分页 |
+| `test/fixtures/history_cursor.json` | `x/web-interface/history/cursor` | 阶段 9A 脱敏样例：含 `cursor.max/view_at/business`、`list[].history.{bvid,cid,business}` 与 `progress` 续播字段 |
+| `test/fixtures/cloud_fav_resource_online.json` | `x/v3/fav/resource/list` | **2026-12-29 真实线上匿名响应原样精简**：取洛天依官方公开默认收藏夹（`media_id=90917946`）前 4 条 `medias` 与真实 `has_more`（bool）字段原样保留，无任何当前用户隐私数据，用于锁定真实字段类型（`duration` int、`type` int、`http://` cover） |
 
 协议层单测要求：
 - 用 fixture 文件（`rootBundle` 或 `File` 读取，纯 Dart 测试用 `dart:io File`）做 JSON 反序列化测试；
@@ -404,3 +411,6 @@ String wbiEncode(String value) =>
 
 1. **FLAC / Hi-Res 音质参数与 id 映射【待登录态实测】**：需一个已登录账号的 Cookie，在阶段 2 联调时确认：`playurl` 基线参数下 `dash.audio` 是否会返回 FLAC/Hi-Res 项及其 `id`，是否必须传 `qn` 或附加 `fnval` 位（如 `4048` 等候选值——**仅是候选假设，必须实测验证后才能写入正式映射**）。验证前 `AudioQuality.flac / hiRes` 若匹配不到 `dash.audio` 中对应项，一律降级到当前可用最高 `bandwidth`。
 2. **搜索范围【已于 2026-12-27 拍板】**：音频区 au 接口已停运，UP 主搜索 v0.1 暂不开发；BiTing v0.1 搜索入口唯一且固定为 `search_type=video`（2.1 节）。
+3. **云端收藏夹 / 云端历史线上登录态实测【匿名部分已线上实测通过，账号登录态待用户亲手验收】**：
+   - **已线上实测通过（2026-12-29 匿名只读）**：游客 buvid 暖机后，`list-all`（`up_mid=36081646`）匿名返回 `code=0` 共 18 个收藏夹，`id`≠`fid` 验证属实；`resource/list`（`media_id=90917946`）匿名返回 `code=0`，`has_more`（bool）、`duration`（int 秒）、`type`（int）、`cover`（`http://`）、`upper.name` 与 `bvid` 全部经项目 `BiliClient` + `CloudLibraryRepository` 真实解析正确（对应 fixture `cloud_fav_resource_online.json`）；`history/cursor` 匿名返回 `code=-101` 正确提示「账号未登录」。
+   - **未执行项（如实标注）**：真实账号 `SESSDATA` 下的**自己的全部收藏夹（含私密收藏夹）可见性、登录后收藏夹详情翻页、云端历史 `cursor` 游标分页与 `progress` 断点续播**尚未在阶段 9A 本轮做线上登录态联调，留待用户扫码登录后实机验收，不写成已通过。

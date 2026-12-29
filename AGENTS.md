@@ -13,7 +13,7 @@
 - Dart 包名：`biting`
 - Android `namespace` / `applicationId`：`com.biting.app`
 - 应用显示名：`BiTing`
-- 参考实现：BiliPod（`https://github.com/ChenL-eon/BiliPod`）——**只参考接口与风控经验，不照搬其播客内容过滤规则和极验密码/短信登录**。
+- 参考实现：BiliPod（`https://github.com/ChenL-eon/BiliPod`）——**只参考接口字段与风控经验，不照搬其播客内容过滤规则**（密码/短信登录的极验验证必须走官方 `gt.js` 滑块，不逆向滑块加密算法）。
 
 ## 2. 技术栈（固定，不得替换）
 
@@ -30,7 +30,10 @@
 | Android 播放 | just_audio + audio_service（底层 Media3） | 阶段 3 |
 | Windows 播放 | media_kit + media_kit_libs_windows_audio | 阶段 4 |
 | Windows 窗口/托盘/热键 | window_manager / tray_manager / hotkey_manager | 阶段 7 |
-| Windows 媒体会话（SMTC） | 二期再评估，v0.1 不做 | 二期 |
+| Windows 媒体会话（SMTC）与桌面悬浮歌词 | **自研 Windows 原生小 DLL（C++/WinRT，经 CMake 编译进 Release bundle，Dart 用 `dart:ffi` 调用）**；禁止引入第三方多窗口插件，禁止魔改第三方包 `cnativeapi` 源码 | 阶段 9B / 9C（2026-12-29 用户拍板授权） |
+| Android 内嵌极验滑块 | **webview_flutter**（仅 Android 分支引用与实例化；Windows 严禁直接调用防 `MissingPluginException`） | 阶段 9D（已授权） |
+| RSA 密码加密 | **encrypt**（纯 Dart；仅用于密码登录 `hash + password` 的 PKCS1 公钥加密） | 阶段 9D（已授权） |
+| 外部歌词文本请求 | 复用 **dio** 独立实例（不挂 B 站 Cookie 拦截器），零新增依赖 | 阶段 9C（已授权） |
 
 **重要：Flutter 3.50 的 Material 包变更**
 - 项目基于 Flutter 3.50 模板，`package:flutter/material.dart` 已被官方标记为 `@Deprecated`。
@@ -79,7 +82,7 @@ docs/                               # PRD.md / PROGRESS.md / API.md
 6. **每轮必须自检**：`flutter analyze` 0 issue、`flutter test` 全部通过，并把真实输出贴进回复（不准编造）。
 7. **报错处理**：先给根因和最小复现，再给修复；禁止连环盲改。
 8. **平台差异显式分支**：Android 实现与 Windows 实现分开，共享代码不得无条件调用平台插件，防止另一端 `MissingPluginException`。`windows/` 目录代码不能在 Linux 上编译测试时，须保证条件导入或仅被桌面入口引用。
-9. **安全与合规**：Cookie、token 不得写入日志或明文 prefs；只播放当前登录账号本身有权限的内容，**不做任何付费/充电/会员内容绕过**；`rights.pay / arc_pay / ugc_pay` 为 1 的稿件在 UI 标注「付费/充电专属」。
+9. **安全与合规**：Cookie、token 不得写入日志或明文 prefs；**账号密码与短信验证码绝不落盘、绝不写日志或 prefs，密码明文仅在内存中即时 RSA 加密（`hash + password`）后丢弃，极验只走官方 `gt.js` 滑块、绝不逆向或绕过**；只播放当前登录账号本身有权限的内容，**不做任何付费/充电/会员内容绕过**；`rights.pay / arc_pay / ugc_pay` 为 1 的稿件在 UI 标注「付费/充电专属」。
 10. **每阶段结束更新 `docs/PROGRESS.md`**：当前阶段、已完成、关键决策、已知问题、验收结果。
 11. **UI 以实现 Figma 设计稿为准**：颜色、字体、圆角、间距必须取自 `lib/src/core/theme/tokens.dart` 的 design tokens 或 Theme，禁止页面里散落硬编码色值；未出 Figma 稿的页面先按 Material 3 默认样式实现。
 12. **协议层不做 BiliPod 的播客过滤**：不在协议层过滤「10 分钟以下」或特定分区/标题关键词；协议层返回完整解析结果，业务开关（若有）必须默认全放行并显式命名。
@@ -93,7 +96,11 @@ docs/                               # PRD.md / PROGRESS.md / API.md
   - **WBI**：只对 `api.bilibili.com` 含 `/wbi/` 的路径签名；`nav` 返回 `code=-101` 也要取 `wbi_img`；key 缓存 12h，`-403/-352` 强制刷新后最多重试 1 次。
   - **扫码登录**：状态看 `data.code`（0 成功 / 86101 未扫 / 86090 已扫待确认 / 86038 过期），间隔 2s 串行轮询，成功 Cookie 直接来自 `poll` 的 `Set-Cookie`（不要再请求 `data.url`）。
   - **风控包**：搜索 `code=0` 也要检查 `data.v_voucher`，命中则延迟 600ms 并临时去掉 `buvid3` 重试一次，区分空结果与风控。
-  - **搜索范围**：v0.1 只调 `search_type=video`（用户已拍板暂不开发 UP 主搜索功能）。
+  - **搜索范围**：只调 `search_type=video`（用户始终未授权 UP 主搜索，仍不做）。
+  - **本地与云端收藏/历史**：本地收藏与本地历史始终只存本地 SQLite、不写 B 站；阶段 9A 起支持**只读**拉取 B 站云端收藏夹与云端播放历史（需登录，不写本地 SQLite、不调 B 站收藏写接口），协议层完整解析不做时长/分区过滤。
+  - **歌词（阶段 9C 起）**：只拉歌词文本（优先 B 站 CC 字幕 `x/player/wbi/v2`，无 CC 字幕时按拍板用网易云公开 LRC 文本兜底，支持手动改关键词重搜）；歌词请求绝不携带 B 站 Cookie，**音频流仍 100% 只来自 B 站 `playurl`**。
+  - **密码/短信登录（阶段 9D 起）**：扫码登录保持默认主入口；密码加密公钥 `web/key`（`hash+password`）与极验 `captcha` 参数（`token/gt/challenge`）有时效，**必须每次点击前现取现用、禁止跨次缓存**；成功 Cookie 由现有 `CookieJar` 收集并加密持久化。
+  - **Windows SMTC（阶段 9B 起）**：SMTC 开启期间**停用物理媒体键的全局 `RegisterHotKey`（保留 `Ctrl+Alt` 备用组合键热键）**，防止 Windows 把媒体键同时发给 SMTC 和全局热键造成一次按键连跳两首；SMTC 停用或退出 App 时恢复原行为并释放原生会话。
   - **播放条目**：`TrackRef` 基于 `bvid` + `cid`（无 au 号），`cid` 未知时通过详情补一次并缓存；只接受无视频画面的纯音频播放。
   - **直链与续播**：直链只内存缓存；过期或 403/410 自动重解析并从原 position 续播；预取下一首最多 1 首且失败静默放弃，不高频打 `playurl`。
   - **音质**：以 `playurl` 返回的 `dash.audio` 为准，先按已验证档位 `id` 匹配，再按 `bandwidth` 降级；`FLAC/Hi-Res` 的 id 未实测验证前匹配不到就降级，禁止写死猜测值。
