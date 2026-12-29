@@ -82,7 +82,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - **9A 云端收藏夹与云端历史（只读）**：资料库新增「云端」Tab（收藏夹列表/二级详情分页/可播条目起播、云端历史游标分页与 `progress` 断点续播）；本地收藏/历史仍纯本地存储，不回写 B 站（已本地 commit `a71bf06`）。
   - **9B Windows SMTC 系统媒体面板**：自研 `biting_smtc.dll`（C++/WinRT + `dart:ffi`）接入系统媒体控制，含本地封面流上屏、真实分集时长同步、SMTC 与物理媒体键热键互斥（保留 `Ctrl+Alt` 备用键）及设置页开关（已本地 commit `ea1f197`）。
   - **9C 歌词展示与 Windows 桌面悬浮歌词**：播放页「黑胶 / 歌词」切换、B 站登录态 CC/AI 字幕优先 + 网易云公开 LRC 兜底（零 Cookie 外发、音频仍 100% B 站）、30s 时长容差防错配与手动重搜记忆、自研 `biting_lyrics.dll` Win32 置顶悬浮歌词（Proxy Owner 防托盘连带隐藏、锁定穿透三入口解锁）。已完成 Windows Release 本机实机验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
-  - **9D 账号密码 / 短信验证码登录**：按序下一项开发（扫码登录始终为默认主入口）。
+  - **9D 账号密码 / 短信验证码登录**：登录页升级「扫码登录（默认）/ 账号密码 / 短信验证码」三方式切换；极验 GT3 仅走官方 `gt.0.4.9.js`（`https: true` + `product: 'bind'` + `appendTo` 挂载，无感优先，风控需要时弹官方滑块/点选浮层），Android 用 `webview_flutter` 内嵌，Windows 用本机 `127.0.0.1` 随机端口一次性回环 + 系统默认浏览器；密码 RSA PKCS1#1.5 加密、hash/验证参数每次现取不缓存、密码与短信码提交即清绝不落盘、风控 `status=2` 绝不自动跳转链接（白名单校验官方域名的手动按钮）；已完成开发、237/237 测试与线上参数只读冒烟，以及 Windows Release 实机「非提交段」验证（区号完整显示、回环页自动弹出极验官方浮层、`onClose` 恢复重试、「暂不验证」取消回传与端口即时关闭），真实账号密码提交/手动图形验证/真实短信登录留用户亲手验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
 - 队列暂存内存（App 进程内有效，杀进程重启清空，符合产品定义）。
 
 防发旧包提示：Flutter AOT 的 `libapp.so` 中文字符串按 UTF-16LE 存储、纯英文 Key 按 UTF-8 存储；解包检索特征字符串时需按对应编码核对。
@@ -139,6 +139,21 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - Release 绿色包必须包含 `cnativeapi.dll` 与 `data/flutter_assets/windows/runner/resources/app_icon.ico`（CI 已加文件存在性强校验）。
 - **代码签名与 SmartScreen（用户拍板不做 Authenticode 签名）**：本项目不购买代码签名证书、不做 Authenticode 签名。首次运行本地或下载的 exe 可能出现 SmartScreen「Windows 已保护你的电脑」提示，点击「**更多信息**」→「**仍要运行**」即可；可从 GitHub Actions Artifact 内附的 `windows-zip-md5.txt` 核对压缩包 MD5 确认来源完整。
 
+## 账号密码与短信验证码登录（二期 9D）
+
+- **三方式切换且扫码为主**：`lib/src/features/login/qr_login_page.dart` 顶部为 `SegmentedButton`（key `login_mode_segmented`）：「扫码登录」（默认）/「账号密码」/「短信验证码」。密码与短信面板**懒挂载**（`_visitedTabs` 未访问不放进树，默认扫码不发 `country/list`）；全页任何 Tab 只保留**唯一**底部「取消」按钮。
+- **协议层**（`lib/src/data/bili/web_login_repository.dart`、`login_password_crypto.dart`，契约见 [`docs/API.md`](./docs/API.md) 第 11 节）：
+  - 统一走 `BiliClient`（`postFormEnvelope` 手工 `Uri.encodeQueryComponent` 编码 form 字符串），显式桌面 UA + `Referer: https://passport.bilibili.com/login`、**绝不带 `Origin`**；
+  - 密码为 `hash + password`（不 trim）经 `web/key` 公钥 **RSA PKCS1#1.5** 加密（`encrypt: 5.0.3`），**公钥、hash、`captcha`（`token/gt/challenge`）每次点击现取、仓库类零字段缓存**；
+  - 短信先 `sms/send`（`cid` 传国家条目 `id`，中国大陆默认 `'1'`）拿一次性 `captcha_key`，再 `login/sms` 提交 `code + captcha_key`，**短信登录不重复拉滑块**；
+  - **绝不请求 `data.url`**（与扫码一致）；**成功必须同时满足 `code == 0`、`data.status == 0`、`CookieJar` 已收到 `SESSDATA`**（防 `status=2` 风控分支误判成功，也防预置旧 SESSDATA 误判）；`data.url` 只经 `sanitizeBiliVerifyUrl`（仅允许 https、`bilibili.com` 或其子域、无用户信息）白名单过滤后由用户**主动点击**打开（移动端只提供复制官方验证链接）。
+- **极验 GT3 官方安全验证（只加载官方 `gt.0.4.9.js`，开启 `https: true`，不逆向滑块/点选加密）**：
+  - **无感优先与 `bind + appendTo` 强制契约（CDP 实测根因）**：B 站 `gt` 在极验服务端固定下发 `fullpage.js` 无感组件；漏调 `appendTo` 时 `verify()` 空转无浮层。故初始化固定 `product: 'bind'`，回调首行 `captchaObj.appendTo('#gt_mount')`：`onReady` 后延迟 300ms 自动 `verify()` 一次（信誉通过直接无感 `onSuccess` 不弹窗，需二次验证自动弹出极验官方滑块或点选浮层），同时保留「开始安全验证 / 重新安全验证」按钮手动 `verify()`；监听 `onClose` 仅恢复重试按钮不误杀会话，用户点底部「暂不验证」才回传 `cancel` 关闭会话。
+  - **Android**：`AndroidGeetestDialog` 内嵌 `webview_flutter`（精确锁定 `4.14.1`），`loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`，通过 `addJavaScriptChannel('BiTingGeetest')` 以 `window.BiTingGeetest.postMessage(json)` 回传结果；仅 Android 分支引用/实例化，杜绝跨端 `MissingPluginException`。
+  - **Windows**：`WindowsGeetestService` 在 `127.0.0.1` 随机端口启动一次性内存 `HttpServer`（HTML 不落盘），`rundll32 url.dll,FileProtocolHandler` 调系统默认浏览器打开，页面加载官方 `gt.0.4.9.js` 并带 `https: true`（极验服务端实测接受 `127.0.0.1` Referer）；回调 `/cb?sid=<随机16字节>&...` 严格校验 `sid` 防本机跨站伪造；**90s 超时或点「暂不验证」立即取消 Timer 并 `server.close()` 关闭端口，绝不 kill 浏览器进程**；成功或取消由内存 HTML 展示结果说明，用户自行关标签即可。
+  - 启动分发与测试隔离：`geetest_launcher.dart` 优先查测试注入 `geetestTestOverrideProvider`（测试绝不弹真浏览器/WebView），生产再按 `Platform.isAndroid` / `Platform.isWindows` 分发。
+- **隐私与防孤儿纪律**：密码与短信验证码只存 `TextEditingController`，发起提交后立即清空（失败也不回填）；`Timer.periodic` 60s 重发倒计时在归零与 `dispose` 双重 `cancel`；`_gen` 代数令牌丢弃过期异步；所有 catch 只映射中文安全错误码文案，**绝不拼接异常 `toString()`**（防 Dio 表单参数泄露）。
+
 ## 协议联网冒烟（可选，会真实请求 B 站）
 
 协议层纯 Dart、不依赖播放/Flutter 插件，改协议后可直接在项目根目录跑纯 Dart 冒烟脚本（内置 2s 间隔低频请求，只打印 Cookie 名称不打印值）：
@@ -156,6 +171,14 @@ dart run tool/smoke_lyrics.dart
 ```
 
 覆盖：标题噪声清洗保留歌名歌手 → TAKE 版按时长优选精准命中 → 普通版带噪声标题自动匹配 → 时长严重不符进入候选确认而不盲目错配 → 手动选择记忆命中 → 网易云请求全程零 Cookie 泄露（成功打印 `LYRICS_SMOKE_ALL_PASSED`，内置限流间隔，请勿高频连跑）。
+
+9D 登录参数线上**只读**冒烟（只 GET `captcha` / `web/key` / `country/list` 并做本地 RSA 加密自检，绝不提交登录、绝不发送短信）：
+
+```bash
+dart run tool/smoke_web_login.dart
+```
+
+成功打印 `WEB_LOGIN_SMOKE_ALL_PASSED`。
 
 ## 本地环境排错备忘（首次实测踩坑记录）
 

@@ -3,9 +3,9 @@
 > 每次任务结束（包括中途暂停）必须更新本文件。只写最新状态，历史细节看 git commit。
 
 ## 当前状态
-- 最后更新：2026-12-29
-- 当前阶段：**v0.1.0 已正式发布；二期 4 项按 9A → 9B → 9C → 9D 串行推进**。9A（B 站云端收藏夹/云端历史只读）已本地 commit `a71bf06`；9B（Windows SMTC 系统媒体面板）已本地 commit `ea1f197` 并完成系统级实机验收；**9C（双端行级 LRC 歌词展示 + Windows 桌面悬浮歌词）已完成开发与本机 Windows Release 实机验收（含 7 个实机缺陷先红后绿修复闭环），随本条 PROGRESS 一并本地 commit**。下一项为 **9D（账号密码/短信验证码登录，扫码仍为默认主入口）**。
-- Git 基线：本文件提交前 `main` `HEAD = ea1f197`（9B），父提交 `a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A、9B 及本次 9C 本地提交均未 push、未打新 tag**（未经用户明确确认绝不 push / 打 tag）。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
+- 最后更新：2026-12-30
+- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 开发与协议/桌面非提交段验收全部完成**。9A（B 站云端收藏夹/云端历史只读）已本地 commit `a71bf06`；9B（Windows SMTC 系统媒体面板）已本地 commit `ea1f197` 并完成系统级实机验收；9C（双端行级 LRC 歌词展示 + Windows 桌面悬浮歌词）已本地 commit `1390019`；**9D（账号密码/短信验证码登录，扫码仍为默认主入口）已完成开发、237/237 全量测试、线上参数只读冒烟与本机 Windows Release「非提交段」实机验证（含 CDP 定位并修复极验 `bind + appendTo` 弹层缺陷），随本条 PROGRESS 一并本地 commit**。登录真实凭据提交/手动图形验证/真实短信登录、二期 Android 装机与 9C 登录态 CC 字幕等留待用户亲手验收。
+- Git 基线：本文件提交前 `main` `HEAD = 1390019`（9C），父提交 `ea1f197`（9B），再前 `a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A、9B、9C 及本次 9D 本地提交均未 push、未打新 tag**（未经用户明确确认绝不 push / 打 tag）。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
@@ -124,7 +124,7 @@
 | 歌词 | v0.1 **不做歌词**，二期再评估（用户拍板） | 2026-12-27 |
 | 未登录音质 | 实测 `30216`（64K）、`30232`（132K）、`30280`（192K）三档，`mime_type=audio/mp4` | 2026-12-26 / 27 复测 |
 | 音质选项文案 | 自动最高（默认）/ 64K / 132K / 192K / FLAC / Hi-Res（未验证项缺字段时安全降级最高档） | 2026-12-26 / 27 |
-| 登录方式 | v0.1 仅扫码登录（不做极验密码/短信登录），Cookie 加密本地存储 | 2026-12-26 |
+| 登录方式 | v0.1 仅扫码登录（当时不做极验密码/短信登录），Cookie 加密本地存储；**二期 9D 起经用户 2026-12-29 明确授权新增账号密码与短信验证码登录（扫码仍默认）** | 2026-12-26；2026-12-29 修订 |
 | 收藏与历史存储 | 游客默认可用本地收藏/历史；v0.1 本地存储，不调 B 站写收藏接口同步（用户认可） | 2026-12-26 / 27 确认 |
 | 时长过滤 | 不做 BiliPod 的「10 分钟以下过滤」，协议层亦不过滤（有单测断言） | 2026-12-26 |
 | 播放与网络隔离 | Android 计划 `just_audio`（阶段 3），Windows 计划 `media_kit`，UI 只依赖 `PlaybackService` | 2026-12-26 |
@@ -742,7 +742,52 @@
   4. 远端 GitHub Actions（`build.yml` / `windows.yml`）因遵守「未经确认不 push」尚未触发运行；本地 zip 未做第三方干净目录人工双击全流程（本地直接跑的是同目录 Release 构建产物并做全量实机点验）。
   5. 按约定**仅本地 commit，未 push、未打 tag**。
 
+## 阶段 9D：账号密码与短信验证码登录（二期第 4 项）
+
+### 9D.1 实现范围、依赖与架构
+- **新增依赖（用户「全按你的推荐来」明确授权，精确锁定）**：`webview_flutter: 4.14.1`（仅 Android 内嵌极验页使用，Windows 不引用不实例化，杜绝跨端 `MissingPluginException`）、`encrypt: 5.0.3`（纯 Dart RSA PKCS#1 v1.5 公钥加密）。`pubspec.lock` 已同步提交。
+- **登录页三方式切换（`lib/src/features/login/qr_login_page.dart`）**：`SegmentedButton`（key `login_mode_segmented`）「扫码登录（默认）/ 账号密码 / 短信验证码」；`_visitedTabs` 懒挂载（未访问密码/短信 Tab 不发 `country/list`）；全页唯一常驻 `TextButton`「取消」（key `login_page_cancel_button`）；二维码缩至 184×184 并与「刷新二维码」「取消」紧凑排布，三 Tab 在 600px 测试视口与实机 800px 窗口内均一屏可见。
+- **协议层（`web_login_repository.dart`、`login_password_crypto.dart`，契约见 `docs/API.md` 第 11 节）**：
+  - `BiliClient` 新增 `postFormEnvelope`（`Uri.encodeQueryComponent` 手工编码 `application/x-www-form-urlencoded`）与私有 `_decodeEnvelope`；登录请求统一桌面 UA + `Referer: https://passport.bilibili.com/login`，`BiliHeaderInterceptor` 保证 `passport` **绝不带 `Origin`**（单测 + 线上只读冒烟双重验证）。
+  - 密码 `hash + password`（不 trim）用 `web/key` PEM 公钥做 RSA PKCS#1 v1.5 加密（密文 128B 随机填充），超 117B 或公钥异常抛友好 `BiliApiException` 不泄露原文；公钥、`hash`、`captcha` 每次现取、仓库零实例字段缓存（在滑块通过后再取 `web/key`，规避 `hash` 短有效期）。
+  - **成功三重门**：`code == 0 && data.status == 0 && CookieJar.hasSessdata`（防 `status=2` 风控分支携预置旧 Cookie 误判成功）；绝不自动请求 `data.url`，仅经 `sanitizeBiliVerifyUrl`（https + `bilibili.com` 或其子域 + 无 userInfo）过滤后由用户主动点「打开官方验证页」（Windows）或复制链接（移动端）。
+  - **短信链路**：`country/list` 合并 `common`/`others` 去重、中国大陆（`id='1'`, `country_id='86'`）置顶，异常降级默认列表不阻塞；`sms/send` 的 `cid` 传国家条目 `id`（非 `country_id`），返回一次性 `captcha_key` 后 `login/sms` 提交 `code + captcha_key`（不重复传极验参数）；手机号或国家变更后旧 `captcha_key` 作废提示重取。60s 重发 `Timer.periodic` 在归零与 `dispose` 双 `cancel`；`_gen` 代数令牌防过期异步回写；密码/短信码点击提交立即 `controller.clear()`（局部变量持有用于本次请求），绝不落盘、绝不写日志，catch 只输出中文映射不拼异常 `toString()`。
+- **极验 GT3 双端形态（只走官方 `gt.0.4.9.js`，`https: true`）**：
+  - Android：`AndroidGeetestDialog` + `webview_flutter`（`loadHtmlString(baseUrl: 'https://passport.bilibili.com/login')`），JS Channel `BiTingGeetest` 回传 JSON；测试环境（`FLUTTER_TEST=true`）与桌面平台绝不挂载。
+  - Windows：`WindowsGeetestService` 绑定 `127.0.0.1` 随机端口一次性内存 `HttpServer`（HTML 不落盘），`rundll32 url.dll,FileProtocolHandler` 拉起系统默认浏览器；回调 `/cb?sid=...` 校验 16 字节随机 `sid`（伪造返回 404）；成功/`暂不验证`取消/90s 超时/`cancelActive`/Provider 销毁均关闭 `HttpServer` 与 `Timer`，绝不 kill 用户浏览器。
+
+### 9D.2 实机抓出并闭环修复的真实缺陷（CDP 根因分析）
+- **缺陷现象（Windows Release 首轮实机）**：回环页能加载 `gt.0.4.9.js` 且 `onReady` 触发（按钮变可用），但自动 `verify()` 与手动点击按钮均**不弹出任何滑块浮层**。
+- **根因定位（Python 本地起临时回环服务 + 独立 profile Edge 的 CDP 网络/DOM/Console 抓包与三组 A/B 对照实验，进程与端口均已回收确认）**：
+  1. `gettype.php` 对 B 站该 `gt` 下发的核心脚本是 **`fullpage.9.2.0-guwyxh.js`（极验无感优先组件）**，即便传 `new_captcha: false` 也不变；
+  2. `product: 'popup'`（或不调 `appendTo`）下极验内部不挂载 DOM，`verify()` **完全空转**（实测 `geetestElCount = 0`、点击两次均无任何 `ajax.php` 二次请求、`onError` 亦不触发）；
+  3. A/B 实验证实：改为 **`product: 'bind'` 并在 callback 首行执行 `captchaObj.appendTo('#gt_mount')`** 后，验证组件正常挂载，调用 `verify()` 立即触发 `ajax.php` 风控判定并自动弹出极验官方二次验证浮层（实测下发汉字点选 `click.3.1.2.js`）。
+- **修复与回归固化**（`geetest_html.dart`）：固定 `product: 'bind'` + `appendTo('#gt_mount')`；卡片内置 `<div id="gt_mount">`；`onReady` 后延迟 300ms 自动 `verify()`（无感高信誉直过、需验证立即弹窗）并保留「开始安全验证」按钮手动触发；新增 `onClose` 监听（用户点浮层 `×` 只恢复「重新安全验证」按钮不中断会话，防极验内部切换验证类型误杀）；卡片说明与按钮文案适配「滑块或点选」。单测 `geetest_loopback_test.dart` 增加 `"product: 'bind'"`、`captchaObj.appendTo('#gt_mount')`、禁止 `product: 'popup'` 断言防回归。
+- **顺手修复 UI 小瑕疵（`sms_login_panel.dart`）**：国家/地区下拉框宽度由 `126` 加宽至 `152`，修复实机短信 Tab 显示 `+86 中国...` 省略号问题。
+
+### 9D.3 自检与产物核验（真实工具输出）
+- `dart format lib test tool` → `Formatted 130 files (0 changed)`；`flutter analyze lib test tool` → **`No issues found!`**。
+- `flutter test` → **`+237: All tests passed!`**（新增 3 个测试文件 24 个用例：仓库 RSA/协议/风控/短信 16 个、HTML 与真实 127.0.0.1 回环 6 组、三方式 UI 5 个，并含新增 `bind+appendTo` 回归断言；基线测试无破坏）；`lib/` 下 `package:flutter/material.dart` 引用数为 `0`。
+- `dart run tool/smoke_web_login.dart`（只读 GET `captcha`/`web/key`/`country/list` 与本地 RSA 自检，绝不 POST 登录、绝不发短信）→ **6/6 `[PASS]`、`WEB_LOGIN_SMOKE_ALL_PASSED`**（`gt=ac597a4506fee079629df5d8b66dd4fe`、两次 challenge 不同、`country/list` 共 240 项且中国大陆 `id=1` 置顶、RSA 密文 128B 随机不重复、CookieJar 无 SESSDATA、passport 无 `Origin`）。
+- `flutter build windows --release` 成功；最终本地验收包 `dist/BiTing-0.1.0-m9d-login-windows-x64.zip`（22760587 字节，MD5 `8bee79810f15bf339b939d843b2aa0b1`，SHA-256 `425b20be0ec325c6af77b1cfa7183cd938f4e7ce8761a9fc605ddcc0df54406c`）经 `python tool/release_tool.py verify-win-zip` 输出 **`WIN_ZIP_CHECK_OK`**（内置 `README.txt` 与 `tool/windows_package_note.txt` 逐字节一致 `README_BYTE_IDENTICAL=True`）。
+
+### 9D.4 Windows Release 本机实机验证（已执行 vs 待用户亲手验收）
+- **已在本机 Windows Release 实机验证通过（截图与系统状态核验）**：
+  1. 登录页默认「扫码登录」且真实二维码、倒计时正常；切换「账号密码」「短信验证码」正常，未进对应 Tab 前不发多余请求；
+  2. 短信 Tab 国家/地区下拉框完整显示 **`+86 中国大陆`**，省略号修复生效；
+  3. 密码框空值点击登录本地拦截「请输入账号和密码」不发请求；填入占位测试串（**刻意不完成图形验证，绝不向 B 站提交假密码**）点击「登录」后：线上 `fetchCaptcha` 成功、`biting.exe` 进程内 `127.0.0.1` 随机端口正常监听、默认浏览器自动打开回环页并**无需手动点击即自动弹出极验官方验证浮层**（实测下发汉字点选图形、遮罩与按钮完整）；
+  4. 点极验浮层左下 `×`：浮层关闭，回环引导页恢复显示「验证窗口已关闭，可点击下方按钮重新验证」与可用按钮「重新安全验证」，会话未误杀；
+  5. 点「暂不验证」：浏览器页显示「已退出本次验证」，BiTing 密码面板立即解除「验证登录中…」恢复「登录」可用，系统网络接口核验 `biting.exe` **剩余监听端口数为 `0`**（零孤儿端口、零孤儿进程）。
+- **未执行 / 待用户亲手验收项（按验收诚信铁律如实标注，严禁写成已通过）**：
+  1. **真实账号密码 + 手动完成极验滑块/点选后的真实登录提交**（RSA 密文服务端校验、Cookie 下发与登录态展示）未执行；
+  2. **`code=0 status=2` 真实风控二次验证分支**与「打开官方验证页」白名单跳转真实账号未执行；
+  3. **真实手机号发送短信验证码（`sms/send`）与短信码登录**未执行（受防骚扰与实名纪律限制，绝不使用假号触发）；
+  4. **Android 端 `webview_flutter` 内嵌极验 `AndroidGeetestDialog` 与整套 9A/9C/9D 二期 Android APK 尚未出包真机安装实测**（本机若用调试证书出包证书指纹与正式 `bc17aba4...` 不同，正式验收应使用 `android/key.properties` 正式签名包以免卸载覆盖）；Windows zip 未经第三方干净目录解压人工双击，但 `Release/` 实跑二进制已做上述实机验证。
+  5. 登录后联动验收项（可登录后顺手一起做）：9A 私密云端收藏夹/云端播放历史拉取、9C 登录态 B 站 CC/AI 字幕命中、9B 托盘右键「退出 BiTing」物理点击；用户日常 Edge 里此前验证留下的 `BiTing 安全验证`（127.0.0.1 回环地址）标签页可直接关闭（对应临时端口均已关闭，不影响后续使用）。
+  6. 按约定**仅本地 commit，未 push、未打 tag**（9A~9D 四个本地 commit 是否 push、是否发二期版本由用户拍板）。
+
 ## 变更日志
+- 2026-12-30：**阶段 9D（账号密码与短信验证码登录）开发完成并本地提交**：新增 `webview_flutter: 4.14.1`（仅 Android）与 `encrypt: 5.0.3`；登录页升级「扫码（默认）/密码/短信」懒挂载三方式，RSA PKCS1#1.5 加密与每次现取公钥/captcha，成功三重门（`code=0 && status=0 && SESSDATA`）、`status=2` 白名单手动验证绝不自动跳 URL，短信 `captcha_key` 与 60s 倒计时及 `cid=country.id` 契约；极验只走官方 `gt.0.4.9.js` + `https: true`，Android 内嵌 WebView、Windows `127.0.0.1` 一次性回环（随机 `sid` 防伪造、90s 超时与取消即关端口不杀浏览器）。CDP 定位并修复「B 站 `gt` 下发 `fullpage.js` 无感组件，缺 `appendTo` 导致 `verify()` 空转不弹窗」真缺陷，改为 `product: 'bind'` + `appendTo` 并补 `onClose` 恢复与回归断言；顺手加宽短信区号下拉修复 `+86 中国...` 省略号。`analyze` 0 issue、`test` 237/237 全绿、只读线上冒烟 `WEB_LOGIN_SMOKE_ALL_PASSED`、Windows Release 构建与 `WIN_ZIP_CHECK_OK` 通过；本机实机验证区号完整、回环页自动弹出官方验证浮层、点浮层 `×` 恢复重试按钮、点「暂不验证」回传取消与端口清零（`0` 残留）。真实密码提交/手动图形验证/真实短信登录、status=2 真实风控、Android 真机装机如实留待用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9C（歌词展示 LRC 与 Windows 桌面悬浮歌词）开发完成、Windows Release 实机验收通过并本地提交**：零新增 pub 依赖。登录态优先经 `BiliClient` 拉 `x/player/wbi/v2` 字幕（人工中文/人工/AI 中文/AI 优先级、白名单子域与有效行护栏）+ 网易云公开 LRC 兜底（独立 dio 零 Cookie、≥450ms 串行节流、6s 超时、`songCount=0` 真空不重试、异常退避 350ms 带 `Connection: close` 重试 1 次收敛在仓库层）；当前分集真实时长 30s 容差防错配、超容差列候选不盲配、手动重搜预填与本地 200 条记忆、点击歌词 seek、拖拽或鼠标滚轮暂停跟随与「回到当前行」；Windows 自研 `biting_lyrics.dll`（Win32 GDI+ 置顶分层胶囊，隐藏代理 owner `proxyOwner` 隔离主窗最小化/托盘隐藏且不被 `.NET MainWindowHandle` 误判、Proxy Owner 随退出销毁、`WM_SYSCOMMAND` 防缩成小条、工作区完整夹取、`WS_EX_TRANSPARENT` 真实穿透与三入口解锁、原生关闭回写开关 UI）；托盘与设置页开关同步持久化，CMake/CI/zip 门禁/包内说明/`README`/`API.md` 第 10 节/`PRD.md` 同步。实机抓出并先红后绿闭环修复 7 个真实缺陷；`dart format` 0 changed、`flutter analyze lib test tool` 0 issue、`flutter test` 213/213 全绿、`dart run tool/smoke_lyrics.dart` 6/6 PASS（`LYRICS_SMOKE_ALL_PASSED`）；最终本地验收 zip `dist/BiTing-0.1.0-m9c-lyrics-windows-x64.zip` 经 `verify-win-zip` 通过（MD5 `4235a6f1e5cbd8c396ed78aed4c8525b`）且内置 README 与最新说明逐字节一致。登录态 B 站 CC 线上实机、托盘歌词菜单物理点击与二期 Android APK 装机如实留待用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9B（Windows 系统媒体面板 SMTC）开发完成、系统级实机验收通过并本地提交**：自研 `biting_smtc.dll`（C++/WinRT STA 工作线程 + 队列 + 事件泵，`ISystemMediaTransportControlsInterop` 绑定 HWND）+ 纯 `dart:ffi` 桥（零新增 pub 依赖）；`SmtcController` 节流推送、封面经 `SmtcCoverCache` 预下载本地流上屏、真实分集时长修正与元数据/时间线解耦（实机修复进度清零与整稿时长污染 2 个真问题）；仅 `initResult(0)` 后接管物理媒体键并与 App 热键互斥防双跳（保留 `Ctrl+Alt` 备用键），设置页新增 SMTC 开关（默认开、持久化）；CMake/CI/zip 校验/README/`API.md` 同步。`analyze` 0 issue、`test` 176/176 全绿、Windows release 构建与 zip 门禁通过，外部 WinRT 探针实测封面流可读、SMTC play/pause/next/previous/seek 与物理媒体键单次控制、设置页开关关闭会话与热键回退恢复、点 X 进托盘续播及退出后进程/SMTC 会话清零全部通过。托盘右键「退出 BiTing」菜单物理点击留用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9A（云端收藏夹与云端播放历史只读展示）开发完成并本地提交**：资料库扩为 3 Tab（新增「云端」，懒加载），含未登录引导卡、云端收藏夹列表/二级详情分页/可播条目队列播放、非视频条目原样展示与 UI 提示、云端历史 `cursor` 游标分页去重与 `progress` 断点续播；`AGENTS.md` / `PRD.md` / `API.md` 已同步授权范围与接口实测记录；新增 4 份 fixture（含 1 份 2026-12-29 真线上响应 `cloud_fav_resource_online.json`）与 11 项单测/widget 测试。`analyze` 0 issue、`test` 162/162 全绿、Windows release 构建成功并实窗截图核验游客态 UI；匿名线上只读冒烟通过（公开收藏夹列表/夹内资源 `code=0`、匿名历史 `-101`）。账号登录态下私密收藏夹/云端历史翻页与续播待用户扫码实机验收。**仅本地 commit，未 push、未打 tag**。
@@ -770,5 +815,5 @@
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
 ## 项目发布状态与后续可选验收（v0.1.0 已正式发布）
-- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地 commit `a71bf06`）→ 9B（Windows SMTC，已完成系统级实机验收并本地 commit `ea1f197`）→ 9C（LRC 与 Windows 桌面悬浮歌词，已完成开发与本机 Windows 实机验收并随本条记录本地 commit）→ 9D（密码/短信登录，下一项）** 顺序推进，每阶段仅本地 commit、未经确认绝不 push、不打 tag。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
+- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）**9A（云端只读，本地 commit `a71bf06`）→ 9B（Windows SMTC，本地 commit `ea1f197`）→ 9C（LRC 与 Windows 桌面悬浮歌词，本地 commit `1390019`）→ 9D（密码/短信登录，随本条 PROGRESS 一并本地 commit）开发与协议/桌面非提交段验收均已完成**，全程仅本地 commit、未经确认绝不 push、不打 tag。后续由用户拍板：① 亲手完成 9D 真实凭据登录/真实短信、登录后 9A 云端与 9C B 站 CC 字幕验收；② 是否统一 push 9A~9D 四个本地提交（本机连 GitHub 需经云机 bundle 中继）并出正式签名 Android 验收包；③ 二期版本号升级与正式发版节奏。
 - **发布后用户亲手确认项（可选/非阻塞开发）**：① 在实体手机上用 Release 页的 `BiTing-0.1.0-android-arm64.apk`（或本地预打同证书包）直接覆盖安装（无需卸载），确认登录 Cookie、本地收藏与播放历史完整保留；② 在 Windows 完整解压正式 zip 运行 `biting.exe`，在设置页「关于」核对版本 `0.1.0 (1)`；③ 将 `E:\DevTools\biting-signing\biting-release.jks` 与 `KEYSTORE_INFO.txt`（密码）备份到 U 盘/移动硬盘等离线介质妥善保存（**后续所有版本必须沿用此密钥签名，丢失将无法覆盖升级**）。

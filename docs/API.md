@@ -531,3 +531,74 @@ String wbiEncode(String value) =>
 - **持久化与解锁路径**（`shared_preferences`，JSON 键带 `flutter.` 前缀）：
   - `biting.desktop.lyrics_enabled`（bool，默认 `false`）、`biting.desktop.lyrics_locked`（bool，默认 `false`）、`biting.desktop.lyrics_window_x` / `biting.desktop.lyrics_window_y`（int 屏幕像素）、`biting.desktop.lyrics_font_scale`（int，默认 100，80~160）。
   - 锁定穿透态下**三条独立解锁路径**：① 设置页「锁定桌面歌词（鼠标穿透）」开关（`settings_desktop_lyrics_lock_switch`）；② 系统托盘右键「解锁桌面歌词（鼠标穿透中）」（未开启时点击会先开启再切换锁定，保证必有可见反馈）；③ 全屏播放页歌词面板右上角解锁图标（`lyric_desktop_lock_button`）。
+
+## 11. 二期 9D：账号密码与短信验证码登录契约（2026-12-30 线上只读实测核实）
+
+> 红线：扫码登录仍是默认主入口；极验只走官方 GT3 `gt.js` 滑块（`https: true`），不逆向滑块算法；密码、短信验证码、账号手机号绝不落盘、绝不写日志或 prefs；`web/key` 与 `captcha` 参数（`token/challenge`）每次点击前现取现用、禁止跨次缓存；成功 Cookie 由 `CookieJar` 自动收集并加密持久化，绝不请求响应中的 `data.url`。
+
+### 11.1 公共请求头与域名约定（`passport.bilibili.com` 严禁带 `Origin`）
+
+- 所有接口经 `BiliClient` 发出，`BiliHeaderInterceptor` 对非 `api.bilibili.com` 主机强制移除 `Origin`；`BiliCookieInterceptor` 自动携带/收集 `Set-Cookie`（响应返回前已 `await` 落进 `CookieJar`）。
+- 9D 登录相关接口（`captcha`、`web/key`、`web/login`、`web/sms/send`、`web/login/sms`）请求头显式使用桌面 UA `BiliConstants.mediaUa` + `Referer: https://passport.bilibili.com/login`（已线上只读 GET 实测 200 `code=0`）。
+- `country/list`（`passport.bilibili.com/web/generic/country/list`）同样不带 `Origin`，`Referer` 为 `https://passport.bilibili.com/login`。
+- POST 表单编码由 `BiliClient.postFormEnvelope` 手工编码为 `application/x-www-form-urlencoded`（标准库 `Uri.encodeQueryComponent`：空格 `+`、保留字符 `%XX`），body 为原始 `String` 不经 JSON transformer。
+
+### 11.2 申请极验参数与密码加密公钥（无副作用 GET，已线上实测）
+
+| 接口 | URL | 响应关键字段（`code=0` 时 `data`） | 实测备注 |
+|---|---|---|---|
+| 申请极验 | `GET https://passport.bilibili.com/x/passport-login/captcha?source=main_web` | `token`（32 字符）、`type`（实测 `'geetest'`）、`geetest.gt`（实测 `ac597a4506fee079629df5d8b66dd4fe`）、`geetest.challenge`（32 字符） | `type != 'geetest'` 或字段缺失视为非滑块风控，UI 提示回退扫码，绝不猜其它验证类型参数 |
+| 密码公钥 | `GET https://passport.bilibili.com/x/passport-login/web/key` | `hash`（16 字符盐，**有效期仅约 20 秒**）、`key`（`-----BEGIN PUBLIC KEY-----` X.509 PEM RSA-1024，272 字符） | `hash` 必须拼在明文密码**前面**；公钥与 hash 每次提交密码登录前现取，绝不缓存复用 |
+| 国际冠字码 | `GET https://passport.bilibili.com/web/generic/country/list` | `common[]` 与 `others[]`，每项 `{id: num, cname: str, country_id: str}` | **`sms/send` 与 `login/sms` 的 `cid` 参数传 `id`（中国大陆为 `'1'`），不是 `country_id`（`'86'`）**；`+86` 仅展示用 `country_id` |
+
+### 11.3 密码登录 `POST https://passport.bilibili.com/x/passport-login/web/login`
+
+- `Content-Type: application/x-www-form-urlencoded` 表单字段：
+  - `username`：手机号或邮箱（外层去首尾空格）
+  - `password`：`base64(RSA_PKCS1_v1_5_encrypt(utf8(hash + password)))`（密码原样不 trim；使用 `encrypt` 5.0.3 的 `RSA(encoding: RSAEncoding.PKCS1)`，源码内部即 PointyCastle `PKCS1Encoding(RSAEngine())` 非 OAEP；RSA-1024 PKCS1 单块最大明文 117 字节，加密前按 UTF-8 字节数预检超限抛友好错误；公钥用 `RSAKeyParser().parse(pem)` 解析 `-----BEGIN PUBLIC KEY-----`）
+  - `keep: '0'`、`source: 'main_web'`
+  - `token`、`challenge`（取 `captcha` 接口 `data.token` 与 `data.geetest.challenge`）、`validate`（极验 `getValidate().geetest_validate`）、`seccode`（极验 `getValidate().geetest_seccode`，形如 `validate|jordan`）
+- 成功：`code=0` 且 `data.status` 为 `0`（或不存在），响应 `Set-Cookie` 下发 `SESSDATA` / `DedeUserID` / `DedeUserID__ckMd5` / `bili_jct` / `sid`（拦截器已收集）。判定：`data.status != 0` 优先判风险分支；否则需 `cookieJar.hasSessdata == true` 才算成功。
+- **风险二次验证分支（`code=0` 但 `data.status != 0`，实测文档 `status=2`）**：`data.message` 如「本次登录环境存在风险, 需使用手机号进行验证或绑定」，`data.url` 含 `tmp_token`（如 `https://passport.bilibili.com/h5-app/passport/risk/verify?tmp_token=...`）。**绝不算登录成功，绝不自动请求 `data.url`，不打印 `tmp_token` 链接日志**；UI 展示提示并推荐扫码/短信登录，仅在用户主动点击按钮时打开链接，且打开前严格校验 `scheme == 'https'` 且 `host == 'bilibili.com' || host.endsWith('.bilibili.com')`，非官方域 `verifyUrl` 置 `null` 不展示。
+
+### 11.4 短信验证码登录（web 端两步）
+
+1. 发送验证码 `POST https://passport.bilibili.com/x/passport-login/web/sms/send`（form）：
+   - 参数：`cid`（`country.id`，大陆 `'1'`）、`tel`、`source: 'main_web'`、`token`、`challenge`、`validate`、`seccode`（每次发送前现取 captcha 并做极验滑块）。
+   - 成功 `code=0` 返回 `data.captcha_key`（**仅内存保存**，供下一步登录使用）；同号 CD 60s，验证码 5min 有效。
+2. 短信登录 `POST https://passport.bilibili.com/x/passport-login/web/login/sms`（form）：
+   - 必要参数：`cid`、`tel`、`code`、`source: 'main_web'`、`captcha_key`（**已绑定发短信时的极验结果，此步不再重复滑块**；不传非必要 `keep` 避免类型歧义）。
+   - 成功 `code=0` 返回 `data.is_new`、`data.status`、`data.url` 并下发 `Set-Cookie`（`SESSDATA` 等），成功/风险判定同 11.3；绝不请求 `data.url`。
+
+### 11.5 9D 专属错误码映射（优先展示明确中文引导，绝不把提交的账号/密码/手机号/验证码拼进异常消息）
+
+| code | 含义 / 场景 | App 统一友好文案 |
+|---|---|---|
+| `-105` | 极验验证码错误或失效 | 滑块验证已失效，请重新完成验证 |
+| `-400` | 请求参数错误（如手机号格式非法） | 优先用服务端 `msg`（非空）否则「请求参数有误，请检查后重试」 |
+| `-629` | 账号或密码错误 | 账号或密码错误，请核对后重试 |
+| `-653` | 用户名或密码为空 | 请输入账号和密码 |
+| `-662` | 登录超时（hash 20s 过期） | 登录凭证已超时，请重新点击登录并完成验证 |
+| `-2001` | 缺少必要参数 | 登录参数不完整，请重新完成滑块验证 |
+| `-2100` | 需验证手机号或邮箱 | 当前账号需额外验证，建议使用短信验证码或扫码登录 |
+| `2400` | token 失效 | 滑块凭证已失效，请重新验证后再试 |
+| `2406` | 极验服务出错 | 滑块验证服务繁忙，请稍后重试或使用扫码登录 |
+| `86000` | RSA 解密失败 | 密码加密校验失败，请重新提交 |
+| `1002` | 手机号格式错误 | 手机号格式不正确，请检查后重试 |
+| `1003` | 60s CD 内重复发送 | 验证码已发送，请稍后再重新获取 |
+| `1006` | 短信验证码错误 | 短信验证码不正确，请核对后重试 |
+| `1007` | 短信验证码过期 | 短信验证码已过期，请重新获取 |
+| `1025` | 手机号有封禁记录 | 该手机号状态异常，请改用扫码登录 |
+| `86203` | 短信次数达上限 | 今日短信发送次数已达上限，请改用扫码登录 |
+| 其它 | 未列明 code | 优先使用服务端非空 `message`/`msg`，否则 `操作失败（错误码 $code）` |
+
+### 11.6 极验 GT3 官方脚本契约与端形态（已核实源码与线上响应）
+
+- 脚本地址：`https://static.geetest.com/static/js/gt.0.4.9.js`（2026-12-30 `curl.exe` 实测 HTTP 200、9.6 KB、含 `initGeetest`；`static.geetest.com/gt.js` 裸路径实测 **404 不可用**）。
+- 初始化参数：`initGeetest({gt, challenge, offline: false, new_captcha: true, https: true, product: 'bind', width: '300px', lang: 'zh-cn'}, cb)`。其中 **`https: true` 为 gt.0.4.9.js 源码原生支持的参数**（源码 `if (userConfig.https) { config.protocol = 'https://'; }`），确保 `http://127.0.0.1` 回环页下极验 API 与静态资源也强制走 HTTPS、零降级。
+- **关键强制约束：`product: 'bind'` + `captchaObj.appendTo('#gt_mount')`（2026-12-30 CDP 抓包与实机验证根因）**：B 站该 `gt`（`ac597a4506fee079629df5d8b66dd4fe`）在极验 `gettype.php` **固定下发无感优先组件 `fullpage.9.2.0-guwyxh.js`**（即便传 `new_captcha: false` 服务端仍下发 `fullpage`）。若使用 `product: 'popup'` 或不调用 `appendTo` 挂载容器，`verify()` 会完全空转（极验内部 DOM 数 `geetestElCount = 0`、不弹浮层也不发二次请求）。必须在 `initGeetest` 回调首行先执行 `captchaObj.appendTo('#gt_mount')`（DOM 内置 `<div id="gt_mount">`），之后无感优先流程才能正常工作：**信誉通过时直接无感 `onSuccess` 不弹窗；风控需要二次验证时自动弹出极验官方浮层（滑块拼图或汉字点选，由极验服务端动态决定，如 `click.3.1.2.js` 点选，绝不逆向或干预）**。
+- 实例回调：`onReady`（启用底部「开始安全验证」按钮，并在 `setTimeout 300ms` 自动调用一次 `captchaObj.verify()` 实现无感优先/自动弹出验证浮层；按钮点击处理器亦调 `verify()` 供用户手动重试，验证浮层为极验 DOM 浮层不受 `window.open` 拦截影响）、`onSuccess`（读取 `captchaObj.getValidate()` 的 `geetest_validate` 与 `geetest_seccode`）、`onError`（显示错误并恢复重试按钮）、`onClose`（用户点掉浮层 `×` 时仅恢复状态文案与「重新安全验证」按钮可点，**不立即回传 cancel**，防止极验内部切换验证类型时误杀会话；用户明确放弃走卡片底部「暂不验证」链接回传 `{type: 'cancel'}` 并渲染完成提示）。`challenge` 提交给 B 站时用 `captcha` 接口下发的 `data.geetest.challenge`。
+- Referer 限制实测：`https://api.geetest.com/get.php?gt=...&challenge=...` 分别以 `Referer: http://127.0.0.1:<port>/`、`http://localhost:<port>/`、`https://passport.bilibili.com/login`（各自 fresh challenge、同网络路径）请求均返回 JSONP `({ "status": "success", "data": ... })`（~150ms）→ **极验服务端不限制 `127.0.0.1` / `localhost` 本地页 Referer**。
+- **Android 形态（`webview_flutter` 4.14.1）**：独立 `AndroidGeetestDialog`（StatefulWidget）在 `initState` 内才 `WebViewController()` → `setJavaScriptMode(JavaScriptMode.unrestricted)` → `addJavaScriptChannel('BiTingGeetest', onMessageReceived: ...)`（Android 原生 Java 类仅暴露 `postMessage(String)`，JS 调 `window.BiTingGeetest.postMessage(jsonString)`）→ `setNavigationDelegate` → `loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`。只在 `Platform.isAndroid && Platform.environment['FLUTTER_TEST'] != 'true'` 且用户主动触发滑块时 `showDialog` 挂载，`WebViewWidget(controller: controller)` 展示，支持对话框内「关闭滑块」退出；滑块结果通过 `Navigator.pop` 返回发起页。
+- **Windows 形态（零 `url_launcher` 依赖，内存临时页不落文件）**：`HttpServer.bind(InternetAddress.loopbackIPv4, 0, shared: true)` 监听随机端口，`GET /` 直接返回内存 HTML（含 `gt.0.4.9.js` 与一次性防伪参数 `sid`），通过 `Process.run('rundll32', ['url.dll,FileProtocolHandler', 'http://127.0.0.1:<port>/?sid=...'])` 调系统默认浏览器打开。JS 结果回传 `GET /cb?sid=...&payload=<urlencoded JSON>`（校验 `sid` 匹配才接收，防本机网页跨站伪造回调；未匹配返回 404）。成功后服务端向浏览器返回「验证已完成，请回到 BiTing 窗口」HTML 并 `server.close()` 优雅关闭，绝不 `taskkill` 浏览器进程（标签页留给用户关闭，显示明确提示）。总超时 90s 自动取消并关闭服务；页面退出、取消对话框、切换模式时立即 `cancel()` 关闭 `HttpServer` 与超时 `Timer`；登录提交用代数令牌防慢响应覆盖新状态。滑块结束（成功/取消/超时）后本次 `token/challenge` 与公钥不复用，再次点击重新获取。
+- **安全说明**：真实账号密码提交、真实滑块拖动与真实发短信只能由用户本人亲手验收；自动化测试与线上冒烟只测 `captcha`、`web/key`、`country/list` 等无副作用 GET 与纯离线 Fake 响应，绝不使用假手机号触发真实 `sms/send` 或用假密码触发真实 `web/login`。

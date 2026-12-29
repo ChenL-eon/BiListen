@@ -9,6 +9,7 @@ import 'content_repository.dart';
 import 'cookie/cookie_jar.dart';
 import 'cookie/cookie_store.dart';
 import 'cookie/secure_cookie_store.dart';
+import 'web_login_repository.dart';
 
 /// Cookie 持久化介质（默认 flutter_secure_storage；测试环境默认内存实现，亦可显式 override）。
 final cookieStoreProvider = Provider<CookieStore>((ref) {
@@ -29,6 +30,10 @@ final biliClientProvider = Provider<BiliClient>(
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(ref.watch(biliClientProvider)),
+);
+
+final webLoginRepositoryProvider = Provider<WebLoginRepository>(
+  (ref) => WebLoginRepository(ref.watch(biliClientProvider)),
 );
 
 final contentRepositoryProvider = Provider<ContentRepository>(

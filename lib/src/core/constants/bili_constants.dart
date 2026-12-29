@@ -28,4 +28,18 @@ abstract final class BiliConstants {
 
   /// 手动写入 Cookie 的默认有效期（1 年，避免会话 Cookie 落盘丢失）。
   static const Duration manualCookieTtl = Duration(days: 365);
+
+  /// 网页登录页地址（阶段 9D 密码/短信/captcha 接口 Referer，passport 严禁带 Origin）。
+  static const String passportLoginUrl = 'https://passport.bilibili.com/login';
+
+  /// 极验 GT3 官方滑块脚本（2026-12-30 实测 HTTP 200；`static/js/gt.js` 与根路径 `gt.js` 均不可用）。
+  static const String geetestScriptUrl =
+      'https://static.geetest.com/static/js/gt.0.4.9.js';
+
+  /// 国际冠字码列表接口（`cid` 参数取返回项的 `id` 字段而非 `country_id`）。
+  static const String smsCountryListUrl =
+      'https://passport.bilibili.com/web/generic/country/list';
+
+  /// 手机短信验证码重发冷却秒数（B 站同号 CD 60s）。
+  static const int smsResendCooldownSeconds = 60;
 }

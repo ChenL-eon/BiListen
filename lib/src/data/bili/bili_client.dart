@@ -53,6 +53,7 @@ class BiliClient {
     String url, {
     Map<String, Object?>? query,
     bool allowUnloginCode = false,
+    Map<String, String>? headers,
   }) async {
     await _ready;
     Response<String> resp;
@@ -65,11 +66,62 @@ class BiliClient {
                 for (final e in query.entries)
                   if (e.value != null) e.key: '${e.value}',
               },
+        options: headers == null ? null : Options(headers: headers),
       );
     } on DioException catch (e) {
       throw BiliApiException(-1, '网络连接失败，请检查网络后重试（${e.type.name}）');
     }
 
+    return _decodeEnvelope(resp, allowUnloginCode: allowUnloginCode);
+  }
+
+  /// 发起 `application/x-www-form-urlencoded` POST 并返回完整 JSON envelope（阶段 9D 登录专用）。
+  ///
+  /// 设计要点（与 API.md 第 11 节一致）：
+  /// - 手工用 `Uri.encodeQueryComponent` 编码表单为原始 `String` body，杜绝 dio Map transformer 二次编码歧义；
+  /// - 默认桌面 UA（`mediaUa`）与 passport 登录页 Referer，`BiliHeaderInterceptor` 保证 passport 绝不带 `Origin`；
+  /// - 响应仍由 `BiliCookieInterceptor` 在 `handler.next` 前 `await` 写入 `cookieJar`；
+  /// - 错误码文案先经 `BiliApiException.friendlyMessage`（9D 专属中文映射由登录仓库二次封装）。
+  Future<Map<String, dynamic>> postFormEnvelope(
+    String url,
+    Map<String, String> form, {
+    Map<String, String>? headers,
+  }) async {
+    await _ready;
+    final body = form.entries
+        .map(
+          (e) =>
+              '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}',
+        )
+        .join('&');
+
+    final mergedHeaders = <String, String>{
+      'User-Agent': BiliConstants.mediaUa,
+      'Referer': BiliConstants.passportLoginUrl,
+      ...?headers,
+    };
+
+    Response<String> resp;
+    try {
+      resp = await _dio.post<String>(
+        url,
+        data: body,
+        options: Options(
+          headers: mergedHeaders,
+          contentType: Headers.formUrlEncodedContentType,
+          responseType: ResponseType.plain,
+        ),
+      );
+    } on DioException catch (e) {
+      throw BiliApiException(-1, '网络连接失败，请检查网络后重试（${e.type.name}）');
+    }
+    return _decodeEnvelope(resp);
+  }
+
+  Map<String, dynamic> _decodeEnvelope(
+    Response<String> resp, {
+    bool allowUnloginCode = false,
+  }) {
     final status = resp.statusCode ?? 0;
     final rawBody = resp.data ?? '';
 
@@ -98,7 +150,11 @@ class BiliClient {
     if (code == 0 || (allowUnloginCode && code == -101)) {
       return decoded;
     }
-    throw BiliApiException(code, BiliApiException.friendlyMessage(code, msg));
+    throw BiliApiException(
+      code,
+      BiliApiException.friendlyMessage(code, msg),
+      rawMessage: msg,
+    );
   }
 
   /// 请求 `api.bilibili.com` 接口并取 `data`（Map）。
@@ -109,16 +165,22 @@ class BiliClient {
     String url, {
     Map<String, Object?>? query,
     bool retryOnWbiError = true,
+    Map<String, String>? headers,
   }) async {
     try {
-      final envelope = await getEnvelope(url, query: query);
+      final envelope = await getEnvelope(url, query: query, headers: headers);
       final data = envelope['data'];
       if (data is Map) return Map<String, dynamic>.from(data);
       return <String, dynamic>{};
     } on BiliApiException catch (e) {
       if (retryOnWbiError && e.isWbiKeyOrSignError) {
         wbiKeyStore.invalidate();
-        return getApiData(url, query: query, retryOnWbiError: false);
+        return getApiData(
+          url,
+          query: query,
+          retryOnWbiError: false,
+          headers: headers,
+        );
       }
       rethrow;
     }

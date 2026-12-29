@@ -2,10 +2,13 @@
 ///
 /// 业务成功看 JSON 的 `code == 0` 而非 HTTP 200；HTTP 412、风控包等也映射到此异常。
 class BiliApiException implements Exception {
-  const BiliApiException(this.code, this.message);
+  const BiliApiException(this.code, this.message, {this.rawMessage});
 
   final int code;
   final String message;
+
+  /// 服务端返回的原始 `message`/`msg`（未经过 [friendlyMessage] 覆盖，可选保留供特定场景细粒度提示）。
+  final String? rawMessage;
 
   /// 是否属于 WBI 密钥/签名失效或风控校验失败（可刷新 WBI key 后重试 1 次）。
   bool get isWbiKeyOrSignError => code == -403 || code == -352;
