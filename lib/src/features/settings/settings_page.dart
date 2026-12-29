@@ -271,6 +271,23 @@ class SettingsPage extends ConsumerWidget {
                                   .setMinimizeToTray(v);
                             },
                           ),
+                          SwitchListTile(
+                            key: const Key('settings_smtc_switch'),
+                            title: const Text('Windows 系统媒体面板（SMTC）'),
+                            subtitle: const Text(
+                              '在音量弹窗媒体卡 / 系统媒体中心展示封面、UP 主与播放进度，支持面板按键与拖动进度。开启后物理媒体键交由系统面板接管（防跳两首），Ctrl+Alt 备用快捷键始终保留；关闭 SMTC 则恢复键盘媒体键热键。',
+                              style: TextStyle(
+                                color: AppTokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            value: desktopPrefs.smtcEnabled,
+                            onChanged: (v) {
+                              ref
+                                  .read(desktopBehaviorPrefsProvider.notifier)
+                                  .setSmtcEnabled(v);
+                            },
+                          ),
                           const Padding(
                             padding: EdgeInsets.fromLTRB(
                               AppTokens.spaceMd,

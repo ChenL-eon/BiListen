@@ -63,7 +63,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
    - 注意：阶段 8 起，CI 的 Android job 若检测到 Secrets 中已配置 `ANDROID_KEYSTORE_BASE64` 则自动使用正式证书签名并核对 `bc17aba4...` 指纹（此时 CI 包也可直接覆盖装机）；未配置 Secrets 的仓库 fork 才回退 debug 签名（此时仅作编译验证，不可覆盖正式证书包）。日常正式版下载仍推荐直接使用 GitHub Releases 页面产物。
 2. **`.github/workflows/windows.yml`（Build Windows）**：推送 `main` 或手动 `workflow_dispatch` 时在 `windows-latest` 运行（纯改 `docs/**` 或 `README.md` 不会触发；`v*` tag 的正式包统一交给 `release.yml` 构建，避免重复打包）：
    - `flutter build windows --release`（使用 `media_kit_libs_windows_audio` 纯音频 libmpv，CMake 自动下载校验 `libmpv-2.dll`）；
-   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiTing-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验；
+   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiTing-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`biting_smtc.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验；
    - 上传 Artifact `BiTing-windows-x64-portable`（含内层版本 zip 和 `windows-zip-md5.txt`）。**必须完整解压整个 zip 到一个文件夹后双击 `biting.exe`**。
 3. **`.github/workflows/release.yml`（Release，阶段 8 新增正式发布流水线）**：推送 `v*` tag（如 `v0.1.0`）或手动 `workflow_dispatch` 时运行：
    - **手动 `workflow_dispatch`（在 `main` 上触发）仅作试跑**：跑 `quality`（`analyze` + `test`）→ 双端构建与强校验，上传测试用 Artifact `release-pkg-android`（含 arm64 与 universal 两个正式签名 APK）、`release-pkg-windows`（含 Windows zip），**`publish` job 自动跳过、不创建 Release**，供正式打 tag 前验证包体与签名。
@@ -100,7 +100,14 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 - **全局快捷键**（`hotkey_manager: 0.4.1` 新 API `package:hotkey_manager/native.dart`，底层 `cnativeapi` Win32 `RegisterHotKey`）：
   - 键盘媒体键：播放/暂停（`NativeKey179` / `0xB3`）、下一首（`NativeKey176` / `0xB0`）、上一首（`NativeKey177` / `0xB1`）——注意 Windows 端解析器只认 `NativeKey<vk>` 前缀，不能写 `MediaPlayPause` 字样；
   - 备用组合键：`Ctrl+Alt+P`（播放/暂停）、`Ctrl+Alt+→`（下一首）、`Ctrl+Alt+←`（上一首），防止媒体键被其他软件占用；
-  - 共 6 组同时注册，单个组合注册失败只跳过该项不影响其余与启动；按红线**不实现 SMTC** 系统媒体面板卡片。
+  - 共 6 组同时注册，单个组合注册失败只跳过该项不影响其余与启动；二期 9B 起支持 **Windows 系统媒体面板（SMTC）**（自研 `biting_smtc.dll` + `dart:ffi`，零新增 pub 插件），默认开启、可在设置页「Windows 系统媒体面板（SMTC）」关闭。
+
+- **Windows 系统媒体面板（SMTC，阶段 9B）**：
+  - 音量弹窗媒体卡 / 系统媒体中心展示封面、标题、UP 主与播放进度/时长，支持系统面板播放/暂停、上一首/下一首、拖动进度控制 BiTing；
+  - **热键互斥防双跳**：只有收到原生 `initResult(0)` 确认 SMTC 在本窗口就绪后，才注销 `NativeKey179/176/177` 物理媒体键热键（把物理媒体键交给系统 SMTC 面板派发），始终保留 `Ctrl+Alt+P` / `Ctrl+Alt+→` / `Ctrl+Alt+←` 备用快捷键；若 SMTC 初始化失败/超时/用户关闭开关，自动恢复物理媒体键热键；
+  - **封面本地上传**：`SmtcCoverCache` 用独立 Dio 携带封面 Referer/UA 预下载封面到系统临时目录 `BiTingSMTC/`（原子写入），原生通过 `StorageFile` 流设给 SMTC，避免系统后台拉 B 站 CDN 无 Referer 被 403；
+  - 点 X 隐藏进托盘后播放与 SMTC 不中断；退出时 `SmtcController.dispose()` 同步 `stop` 原生工作线程（join、注销 WinRT 事件订阅、释放 SMTC COM 对象），不留孤儿线程或残留媒体会话；
+  - Windows 打包必须包含 `biting_smtc.dll`（CMake target `biting_smtc` 编译进 Release 根目录，CI 与 `release_tool.py verify-win-zip` 已做强校验）。
 - **依赖与原生库打包（`pubspec.yaml`）**：
   - 精确锁定 `window_manager: 0.7.2`、`tray_manager: 0.9.2`、`hotkey_manager: 0.4.1`，三包统一走新 API 入口。
   - `hooks.user_defines.cnativeapi`：`skip_platforms: [android, ios, linux, macos]` 保证非 Windows 平台（含 Linux CI 测试宿主）不编译也不打包桌面原生核心（Android APK 内零 `.dll`）；`include_modules` 仅保留窗口/托盘/菜单/图像/快捷键/显示器/应用退出/画布闭包（含 `canvas_view`，否则链接缺 `FlushPendingWin32Canvases`），大幅缩短编译时间。

@@ -414,3 +414,52 @@ String wbiEncode(String value) =>
 3. **云端收藏夹 / 云端历史线上登录态实测【匿名部分已线上实测通过，账号登录态待用户亲手验收】**：
    - **已线上实测通过（2026-12-29 匿名只读）**：游客 buvid 暖机后，`list-all`（`up_mid=36081646`）匿名返回 `code=0` 共 18 个收藏夹，`id`≠`fid` 验证属实；`resource/list`（`media_id=90917946`）匿名返回 `code=0`，`has_more`（bool）、`duration`（int 秒）、`type`（int）、`cover`（`http://`）、`upper.name` 与 `bvid` 全部经项目 `BiliClient` + `CloudLibraryRepository` 真实解析正确（对应 fixture `cloud_fav_resource_online.json`）；`history/cursor` 匿名返回 `code=-101` 正确提示「账号未登录」。
    - **未执行项（如实标注）**：真实账号 `SESSDATA` 下的**自己的全部收藏夹（含私密收藏夹）可见性、登录后收藏夹详情翻页、云端历史 `cursor` 游标分页与 `progress` 断点续播**尚未在阶段 9A 本轮做线上登录态联调，留待用户扫码登录后实机验收，不写成已通过。
+
+---
+
+## 9. 二期 9B：Windows 原生 SMTC 接口契约与实机验收记录（本地实测，2026-12-29）
+
+### 9.1 原生与 FFI 契约（`windows/biting_smtc/biting_smtc.cpp` ↔ `native_smtc_bridge.dart`）
+- 交付物：自研 C++/WinRT 动态库 `biting_smtc.dll`（CMake 独立 SHARED target `biting_smtc`，链接 `WindowsApp.lib` 与 `ole32`，C++20 + `/EHsc`，**零新增 pub 依赖**，Dart 侧仅用内置 `dart:ffi` + 系统 `msvcrt.dll` 的 `malloc/free` 成对分配释放 UTF-8 缓冲，不依赖未授权的 `package:ffi`）。
+- 线程与 COM 模型：
+  - 通过 `ISystemMediaTransportControlsInterop::GetForWindow(hwnd, IID_ISystemMediaTransportControls, ...)` 绑定 BiTing 主窗口 HWND（Win32 桌面无 UWP CoreWindow，不能用 `GetForCurrentView`）；
+  - 所有 WinRT 对象仅在专用 STA 工作线程创建和操作，线程运行标准消息泵（`MsgWaitForMultipleObjects` + `PeekMessage`），下行 FFI 仅拷贝参数进 mutex 保护的队列立即返回；
+  - 上行 WinRT 事件回调只写整数事件码进内存队列，Dart `Timer.periodic`（默认 200ms）主动轮询拉取，**绝不在非 Dart 线程执行 FFI 回调**；
+  - `biting_smtc_stop()` 幂等置停、唤醒并 `join` 工作线程、注销订阅、释放 SMTC 对象并 `RoUninitialize`/`CoUninitialize` 平衡公寓初始化。
+- 导出函数（纯 C ABI，`extern "C"`）：
+  - `uint32_t biting_smtc_start(int64_t hwnd)`：启动工作线程并异步初始化 SMTC（幂等）；
+  - `uint32_t biting_smtc_set_enabled(int32_t enabled)`：开启/暂停上行事件与面板展示；关闭时置 `MediaPlaybackStatus::Stopped` 并清理显示状态，使系统会话从会话列表关闭；
+  - `void biting_smtc_set_metadata(const char* title, const char* artist, const char* coverUrl, int64_t durationMs, int32_t canNext, int32_t canPrevious, const char* coverPath)`：更新标题、UP 主（Artist）、封面与前后曲按钮可用性。**只更新元数据，不写 `TimelineProperties`**（防止补封面/补标题把播放位置清零）；封面优先用本地文件 `StorageFile::GetFileFromPathAsync` + `RandomAccessStreamReference::CreateFromFile`，失败回退 `CreateFromUri(coverUrl)`；
+  - `void biting_smtc_set_playback(int32_t statusCode, int64_t positionMs, int64_t durationMs)`：更新 `PlaybackStatus` 与 `TimelineProperties`（`statusCode`：`1`=Playing、`2`=Paused、`0`/其它=Stopped；`positionMs`、`durationMs` 单位毫秒，内部乘 10000 转 WinRT 100ns tick）；
+  - `int32_t biting_smtc_poll_event(int64_t* outValue)`：非阻塞弹出一个事件，返回 `0` 表示空队列；返回非零 `code` 时 `*outValue` 为附加值：
+    - `1` Play、`2` Pause、`3` Next、`4` Previous、`5` Stop（对应 `PlaybackStatusChanged` 按钮事件与 `ButtonPressed`）；
+    - `6` Seek：`outValue` 为目标毫秒（C++ 合并连续拖动产生的尾部多个 Seek，只派发最终落点，避免播放引擎抖动）；
+    - `7` 初始化结果：`outValue == 0` 表示 SMTC 成功获取，非 0 为 HRESULT 错误码。
+  - `void biting_smtc_stop()`：幂等停止并 join 工作线程、销毁 SMTC 会话。
+
+### 9.2 Dart 策略层契约（`lib/src/desktop/smtc/`）
+- `SmtcBridge`（纯 Dart 抽象）与 `NoopSmtcBridge`（`const` 构造）：测试与 Android / 非桌面环境使用 Noop；`NativeSmtcBridge.tryOpen()` 仅在 `Platform.isWindows && FLUTTER_TEST != 'true'` 时实例化（`desktop_shell_providers.dart`），DLL 缺失安全回退 Noop。
+- `SmtcController` 状态映射与节流：
+  - `mapStatusCode`：`playing → 1`，`paused / loading → 2`，`idle / completed / error → 0`；`idle` 无曲目时清空标题并 Stopped。
+  - 曲目唯一身份：`trackKey = '$bvid:${cid ?? 0}'`（不含易后补的封面/分集标题字段，避免起播补全时误判切歌）。
+  - 时间线刷新条件：`force || trackChanged || statusChanged || seekDetected || durationChanged`（`durationChanged` 比较当前 `s.duration` 与上次推送值，**不使用 `TrackRef.durationSec` 整稿总时长兜底**——多 P 稿件整稿 `durationSec` 远大于当前分集时长，首帧估值修正为真实分集时长时必须立即刷新）。
+  - 封面补发：`coverFileLoader`（生产为 `SmtcCoverCache.instance.load`）异步下载完成后补发一次纯 `setMetadata(coverPath: ...)`，校验 `_coverRequestSeq` 与 `trackKey` 确保切歌后旧封面作废不串图；元数据补发绝不携带 `setPlayback`，不干扰进度。
+- 热键互斥（`DesktopShellService` + `DesktopHotkeyGateway.register(includePhysicalMediaKeys: ...)`）：
+  - 默认 `smtcEnabled = true`（持久化键 `biting.desktop.smtc_enabled`）；
+  - 仅在收到 `initResult` 且 `value == 0` 后回调 `onSmtcActiveChanged(true)` → 桌面壳重注册热键时 `includePhysicalMediaKeys = false`（跳过 `NativeKey179/176/177`，只保留 `Ctrl+Alt` 三组备用键）；
+  - init 失败、超时（默认 1800ms）或用户在设置页关闭 SMTC → 回调/执行恢复 `includePhysicalMediaKeys = true`（恢复物理媒体键热键）；
+  - 托盘退出 / 关闭清理 / `dispose` 先释放 `SmtcController` 与热键，回调受 `_disposed || _isQuitting || _resourcesCleaned` 守卫，绝不产生退出后幽灵热键重注册。
+
+### 9.3 Windows 实机系统级验收实测记录（2026-12-29，本机 Win11 x64 Release 包）
+- 验收工具：独立编译的 C++/WinRT 外部探针 `smtc_probe.exe`（位于 `.refs/win_acceptance/` 临时目录、gitignore 不入库；使用 `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()` 枚举系统真实会话、读取元数据/时间线并真实打开封面流读字节魔数，支持 `TryPlayAsync/TryPauseAsync/TrySkipNextAsync/TrySkipPreviousAsync/TryChangePlaybackPositionAsync` 模拟系统面板按键与拖动）。
+- **状态枚举实测说明**：探针读到的 `GlobalSystemMediaTransportControlsSessionPlaybackInfo.PlaybackStatus` 数值实测 **Playing = 4、Paused = 5**（与 `MediaPlaybackStatus` 枚举数值不同，与 `IsPlayEnabled`/`IsPauseEnabled` 互斥翻转交叉验证一致），勿误判为常量宏混用。
+- 实测通过项（全部实机执行）：
+  - **元数据与封面流**：起播后 `ID=biting.exe`，`TITLE=夜に駆ける - From THE FIRST TAKE - YOASOBI` / `Video_1793868048939_667第2版`，`ARTIST` 正确；封面 `THUMB=BYTES(412098, JPEG, FF D8 FF E0 ...)` 与 `BYTES(359794, JPEG, ...)` 真实可读，切歌后封面流随曲目精准切换；
+  - **真实分集时长**：第 1 首 `EndMs=248546`（≈4:08 分集真实时长，非整稿 11732s）、第 2 首 `EndMs=159957`；首帧估值修正后 SMTC 时间线自动更新为真实时长；
+  - **SMTC 面板反向控制**：系统 `TryPauseAsync` → 播放器暂停且间隔 2s 两次读取 `PosMs` 保持不变；`TryChangePlaybackPositionAsync(20000ms)` → `PosMs=20000` 精确落点；`TryPlayAsync` → 恢复播放；`TrySkipNextAsync` / `TrySkipPreviousAsync` → 在多首队列中真实切换至另一首/切回原曲并更新标题与封面；
+  - **物理媒体键互斥**：SMTC 确认接管后发送物理扫描码 `VK_MEDIA_PLAY_PAUSE (0xB3)` 两次，依次精确单次切换 `Playing → Paused → Playing`（无 App 热键抢触发导致的双跳）；
+  - **设置页 SMTC 开关实窗点击**：关闭开关后探针 `TOTAL_SESSIONS=0`（BiTing 系统会话释放消失），再发物理媒体键由 App 原有全局媒体键热键成功接管单次暂停；重开开关后 `TOTAL_SESSIONS=1` 恢复，标题、封面、当前暂停态正确同步；
+  - **托盘与退出清理**：真实鼠标点击标题栏 X 后窗口隐藏（`IsWindowVisible=False`）、进程继续驻留、音频与 SMTC 播放不中断；外部直接 `WM_CLOSE`（不可取消关闭路径）后 `biting.exe` 进程数为 0、`TOTAL_SESSIONS=0`、无任何残留 `smtc`/`biting` 孤儿进程。
+- **未执行项（按验收诚信铁律如实标注）**：
+  - 用户在本机 Win11 定制 XAML 任务栏上用鼠标亲手右键点击托盘图标并点「退出 BiTing」菜单项的物理点击动作未自动执行（`ToolbarWindow32` 不存在于该定制任务栏）；其内部 `quitApplication()` 调用的 `_cleanupResourcesBeforeExit()` 与原生 `requestClose/postNativeCloseMessage` 清理路径已在退出测试中验证进程退出与 SMTC 会话清零。留待用户亲手右键托盘点一次「退出 BiTing」做最终手感确认。
+  - 本机尚未做干净 Windows 全新解压 CI 绿色包的双击启动体验（本地已用临时 zip 通过 `release_tool.py verify-win-zip` 包含 `biting_smtc.dll` 校验）；远端 CI / Build Windows 因遵守「未经确认不 push」尚未触发。

@@ -17,6 +17,7 @@ class DesktopShellPrefs {
     this.isMaximized = false,
     this.closeToTray = true,
     this.minimizeToTray = false,
+    this.smtcEnabled = true,
   });
 
   final WindowBoundsData? windowBounds;
@@ -24,17 +25,22 @@ class DesktopShellPrefs {
   final bool closeToTray;
   final bool minimizeToTray;
 
+  /// 是否启用 Windows SMTC 系统媒体面板（默认 true；开启且就绪期间接管物理媒体键）。
+  final bool smtcEnabled;
+
   DesktopShellPrefs copyWith({
     WindowBoundsData? windowBounds,
     bool? isMaximized,
     bool? closeToTray,
     bool? minimizeToTray,
+    bool? smtcEnabled,
   }) {
     return DesktopShellPrefs(
       windowBounds: windowBounds ?? this.windowBounds,
       isMaximized: isMaximized ?? this.isMaximized,
       closeToTray: closeToTray ?? this.closeToTray,
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
+      smtcEnabled: smtcEnabled ?? this.smtcEnabled,
     );
   }
 
@@ -44,16 +50,23 @@ class DesktopShellPrefs {
       other.windowBounds == windowBounds &&
       other.isMaximized == isMaximized &&
       other.closeToTray == closeToTray &&
-      other.minimizeToTray == minimizeToTray;
+      other.minimizeToTray == minimizeToTray &&
+      other.smtcEnabled == smtcEnabled;
 
   @override
-  int get hashCode =>
-      Object.hash(windowBounds, isMaximized, closeToTray, minimizeToTray);
+  int get hashCode => Object.hash(
+    windowBounds,
+    isMaximized,
+    closeToTray,
+    minimizeToTray,
+    smtcEnabled,
+  );
 
   @override
   String toString() =>
       'DesktopShellPrefs(bounds: $windowBounds, max: $isMaximized, '
-      'closeToTray: $closeToTray, minimizeToTray: $minimizeToTray)';
+      'closeToTray: $closeToTray, minimizeToTray: $minimizeToTray, '
+      'smtcEnabled: $smtcEnabled)';
 }
 
 /// 基于 `shared_preferences` 的桌面壳设置持久化（带内存兜底，绝不存敏感信息）。
@@ -62,6 +75,7 @@ class DesktopShellStorage {
   static const String keyWindowMaximized = 'biting.desktop.window_maximized';
   static const String keyCloseToTray = 'biting.desktop.close_to_tray';
   static const String keyMinimizeToTray = 'biting.desktop.minimize_to_tray';
+  static const String keySmtcEnabled = 'biting.desktop.smtc_enabled';
 
   static const double minWindowWidth = kDesktopMinWindowWidth;
   static const double minWindowHeight = kDesktopMinWindowHeight;
@@ -102,6 +116,7 @@ class DesktopShellStorage {
         isMaximized: prefs.getBool(keyWindowMaximized) ?? false,
         closeToTray: prefs.getBool(keyCloseToTray) ?? true,
         minimizeToTray: prefs.getBool(keyMinimizeToTray) ?? false,
+        smtcEnabled: prefs.getBool(keySmtcEnabled) ?? true,
       );
       _memory = loaded;
       return loaded;
@@ -145,6 +160,17 @@ class DesktopShellStorage {
     if (prefs == null) return;
     try {
       await prefs.setBool(keyMinimizeToTray, value);
+    } on Object {
+      // 忽略写入异常，保留会话值。
+    }
+  }
+
+  Future<void> saveSmtcEnabled(bool value) async {
+    _memory = _memory.copyWith(smtcEnabled: value);
+    final prefs = await _resolvePrefs();
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(keySmtcEnabled, value);
     } on Object {
       // 忽略写入异常，保留会话值。
     }

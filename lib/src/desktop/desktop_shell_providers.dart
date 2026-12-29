@@ -8,6 +8,10 @@ import 'desktop_shell_service.dart';
 import 'desktop_shell_storage.dart';
 import 'desktop_startup.dart';
 import 'native_desktop_gateways.dart';
+import 'smtc/native_smtc_bridge.dart';
+import 'smtc/smtc_bridge.dart';
+import 'smtc/smtc_controller.dart';
+import 'smtc/smtc_cover_cache.dart';
 
 final desktopShellStorageProvider = Provider<DesktopShellStorage>((ref) {
   return DesktopShellStorage();
@@ -25,14 +29,27 @@ final desktopShellServiceProvider = Provider<DesktopShellService?>((ref) {
   final windowGateway = NativeDesktopWindowGateway.tryCreate();
   if (windowGateway == null) return null;
 
+  final playback = ref.watch(playbackServiceProvider);
+  // 阶段 9B：SMTC 仅在非测试 Windows 桌面壳实例化；DLL 缺失/加载失败用 Noop 桥安全回退。
+  final SmtcBridge smtcBridge =
+      NativeSmtcBridge.tryOpen() ?? const NoopSmtcBridge();
+  final smtcController = SmtcController(
+    playback: playback,
+    bridge: smtcBridge,
+    hwndProvider: () => windowGateway.nativeHwndOrNull,
+    coverFileLoader: (url) => SmtcCoverCache.instance.load(url),
+  );
+
   final service = DesktopShellService(
     windowGateway: windowGateway,
     trayGateway: NativeDesktopTrayGateway(),
     hotkeyGateway: NativeDesktopHotkeyGateway(),
-    playback: ref.watch(playbackServiceProvider),
+    playback: playback,
     storage: ref.watch(desktopShellStorageProvider),
+    smtcController: smtcController,
   );
   ref.onDispose(() {
+    smtcController.dispose();
     unawaited(service.dispose());
   });
   return service;
@@ -99,6 +116,16 @@ class DesktopBehaviorPrefsController extends Notifier<DesktopShellPrefs> {
       await service.setMinimizeToTray(value);
     } else {
       await ref.read(desktopShellStorageProvider).saveMinimizeToTray(value);
+    }
+  }
+
+  Future<void> setSmtcEnabled(bool value) async {
+    final service = ref.read(desktopShellServiceProvider);
+    state = state.copyWith(smtcEnabled: value);
+    if (service != null) {
+      await service.setSmtcEnabled(value);
+    } else {
+      await ref.read(desktopShellStorageProvider).saveSmtcEnabled(value);
     }
   }
 }

@@ -112,8 +112,12 @@ abstract interface class DesktopTrayGateway {
 /// 全局媒体键 / 备用组合键抽象。
 abstract interface class DesktopHotkeyGateway {
   /// 注册全局热键并返回成功注册项的描述列表；被系统或其他软件占用时跳过不抛异常。
+  ///
+  /// [includePhysicalMediaKeys] 为 false 时只注册 Ctrl+Alt 备用组合键、跳过物理媒体键
+  /// （阶段 9B：SMTC 就绪接管物理媒体键期间防止一次按键同时触发 SMTC 与 App 热键跳两首）。
   List<String> register({
     required void Function(DesktopMediaAction action) onAction,
+    bool includePhysicalMediaKeys = true,
   });
 
   void dispose();

@@ -4,6 +4,7 @@ import '../player/playback_service.dart';
 import 'desktop_gateways.dart';
 import 'desktop_models.dart';
 import 'desktop_shell_storage.dart';
+import 'smtc/smtc_controller.dart';
 
 /// Windows 桌面壳核心协调器（纯 Dart 策略，不直接 import 原生插件或 FFI）。
 ///
@@ -23,7 +24,10 @@ class DesktopShellService {
     DesktopShellStorage? storage,
     this.debounceDuration = const Duration(milliseconds: 500),
     this.quitFallbackDelay = const Duration(seconds: 3),
-  }) : storage = storage ?? DesktopShellStorage();
+    this.smtcController,
+  }) : storage = storage ?? DesktopShellStorage() {
+    smtcController?.onSmtcActiveChanged = _handleSmtcActiveChanged;
+  }
 
   final DesktopWindowGateway windowGateway;
   final DesktopTrayGateway trayGateway;
@@ -36,6 +40,9 @@ class DesktopShellService {
 
   /// 请求退出后若窗口未销毁的兜底重试延迟（兜底也走 WM_CLOSE，绝不粗暴 kill）。
   final Duration quitFallbackDelay;
+
+  /// 阶段 9B：SMTC 协调器（可选注入；未注入时保持纯物理媒体键 + Ctrl+Alt 模式，原行为不变）。
+  final SmtcController? smtcController;
 
   final StreamController<DesktopShellPrefs> _prefsController =
       StreamController<DesktopShellPrefs>.broadcast(sync: true);
@@ -56,6 +63,10 @@ class DesktopShellService {
   bool _isQuitting = false;
   bool _windowClosed = false;
   bool _resourcesCleaned = false;
+  bool _smtcActive = false;
+
+  /// 当前 SMTC 是否已就绪并正在接管键盘物理媒体键。
+  bool get isSmtcActive => _smtcActive;
 
   Timer? _boundsDebounce;
   Timer? _maximizeStartTimer;
@@ -86,11 +97,7 @@ class DesktopShellService {
     );
 
     // 全局媒体键与备用组合键注册（占用失败由网关内部跳过，这里再兜底一层）。
-    try {
-      _registeredHotkeys = hotkeyGateway.register(onAction: _handleMediaAction);
-    } on Object {
-      _registeredHotkeys = const <String>[];
-    }
+    _registerHotkeysByPolicy();
 
     // 异步读取持久化的开关与 bounds（不影响上面的即时交互保护）。
     final loaded = await storage.load();
@@ -98,6 +105,13 @@ class DesktopShellService {
     _prefs = loaded;
     if (!_prefsController.isClosed) _prefsController.add(_prefs);
     _lastNormalBounds = loaded.windowBounds;
+
+    // SMTC 按持久化开关启动（默认开启；未收到原生 initResult 成功前绝不改动物理媒体键热键）。
+    try {
+      smtcController?.start(enabled: _prefs.smtcEnabled);
+    } on Object {
+      // SMTC 启动异常不影响桌面壳与热键运行。
+    }
 
     // 上次退出为最大化时：等首帧渲染并 Show() 完成后再执行最大化，避免窗口未显示时黑闪。
     if (startMaximized) {
@@ -288,6 +302,44 @@ class DesktopShellService {
     await storage.saveMinimizeToTray(value);
   }
 
+  /// 开关 Windows SMTC 系统媒体面板（持久化；关闭时立即恢复全量媒体键热键）。
+  Future<void> setSmtcEnabled(bool value) async {
+    if (_disposed) return;
+    _prefs = _prefs.copyWith(smtcEnabled: value);
+    if (!_prefsController.isClosed) _prefsController.add(_prefs);
+    try {
+      smtcController?.setEnabled(value);
+    } on Object {
+      // SMTC 开关异常不影响桌面壳与热键运行。
+    }
+    if (!value && _smtcActive) {
+      // 兜底：SmtcController 正常已通过回调重置 _smtcActive；此处防御回调遗漏。
+      _smtcActive = false;
+      _registerHotkeysByPolicy();
+    }
+    await storage.saveSmtcEnabled(value);
+  }
+
+  void _registerHotkeysByPolicy() {
+    if (_disposed || _isQuitting || _resourcesCleaned) return;
+    try {
+      _registeredHotkeys = hotkeyGateway.register(
+        onAction: _handleMediaAction,
+        includePhysicalMediaKeys: !_smtcActive,
+      );
+    } on Object {
+      _registeredHotkeys = const <String>[];
+    }
+  }
+
+  /// SMTC 就绪状态变化回调：就绪时热键仅保留 Ctrl+Alt 备用组合；关闭/失败时恢复物理媒体键。
+  void _handleSmtcActiveChanged(bool active) {
+    if (_disposed || _isQuitting || _resourcesCleaned) return;
+    if (_smtcActive == active) return;
+    _smtcActive = active;
+    _registerHotkeysByPolicy();
+  }
+
   /// 托盘「退出 BiTing」入口：保存窗口位置 → 清理热键与托盘图标 → 请求原生关闭窗口退出进程。
   ///
   /// 不会调用 `exit(0)` 或 kill 进程，确保 SQLite 落盘与 libmpv 资源随 Flutter runner 正常释放。
@@ -332,8 +384,14 @@ class DesktopShellService {
   void _cleanupResourcesBeforeExit() {
     if (_resourcesCleaned) return;
     _resourcesCleaned = true;
+    _smtcActive = false;
     unawaited(_playbackSub?.cancel());
     _playbackSub = null;
+    try {
+      smtcController?.dispose();
+    } on Object {
+      // 桌面原生调用异常安全忽略，不影响主流程。
+    }
     try {
       hotkeyGateway.dispose();
     } on Object {
@@ -350,6 +408,7 @@ class DesktopShellService {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _smtcActive = false;
     _boundsDebounce?.cancel();
     _boundsDebounce = null;
     _maximizeStartTimer?.cancel();
@@ -360,6 +419,11 @@ class DesktopShellService {
     unawaited(_playbackSub?.cancel());
     _playbackSub = null;
 
+    try {
+      smtcController?.dispose();
+    } on Object {
+      // 桌面原生调用异常安全忽略，不影响主流程。
+    }
     try {
       hotkeyGateway.dispose();
     } on Object {

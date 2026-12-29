@@ -38,7 +38,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $rel = "build/windows/x64/runner/Release"
-          $required = @("$rel/biting.exe", "$rel/flutter_windows.dll", "$rel/libmpv-2.dll", "$rel/media_kit_libs_windows_audio_plugin.dll", "$rel/data/app.so", "$rel/cnativeapi.dll", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")
+          $required = @("$rel/biting.exe", "$rel/flutter_windows.dll", "$rel/libmpv-2.dll", "$rel/media_kit_libs_windows_audio_plugin.dll", "$rel/data/app.so", "$rel/cnativeapi.dll", "$rel/biting_smtc.dll", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")
           foreach ($f in $required) {
             if (-not (Test-Path $f)) {
               Write-Error "Missing required bundle file: $f"

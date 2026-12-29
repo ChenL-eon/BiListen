@@ -73,6 +73,16 @@ class NativeDesktopWindowGateway implements DesktopWindowGateway {
     }
   }
 
+  /// 非接口扩展：主窗口 Win32 HWND（供 SMTC `GetForWindow` 绑定，失败返回 null）。
+  int? get nativeHwndOrNull {
+    try {
+      final address = _window.nativeObject.address;
+      return address > 0 ? address : null;
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   void setBounds(WindowBoundsData bounds) {
     try {
@@ -485,11 +495,11 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
 
 /// 基于 `hotkey_manager` 0.4.x（`hotkey_manager/native.dart` 新 API）的全局热键网关。
 ///
-/// 同时注册：
-/// 1. Windows 专用媒体键（播放/暂停、下一首、上一首）；
-/// 2. 备用组合键（Ctrl+Alt+P / Ctrl+Alt+Right / Ctrl+Alt+Left）——防止媒体键被
-///    其他播放器占用注册失败时仍有全局快捷键可用。
-/// 注：按产品红线不实现 SMTC（系统媒体面板卡片），只监听按键回调控制播放。
+/// 按模式注册：
+/// 1. Windows 专用媒体键（播放/暂停、下一首、上一首）——仅当 [register] 的
+///    `includePhysicalMediaKeys` 为 true（SMTC 关闭、未就绪或启动失败降级）时注册；
+/// 2. 备用组合键（Ctrl+Alt+P / Ctrl+Alt+Right / Ctrl+Alt+Left）——始终注册，
+///    防止媒体键被系统 SMTC 接管或被其他软件占用时仍有全局快捷键可用。
 class NativeDesktopHotkeyGateway implements DesktopHotkeyGateway {
   final Map<int, DesktopMediaAction> _shortcutIdToAction =
       <int, DesktopMediaAction>{};
@@ -518,6 +528,7 @@ class NativeDesktopHotkeyGateway implements DesktopHotkeyGateway {
   @override
   List<String> register({
     required void Function(DesktopMediaAction action) onAction,
+    bool includePhysicalMediaKeys = true,
   }) {
     final okLabels = <String>[];
     if (_disposed) return okLabels;
@@ -532,6 +543,10 @@ class NativeDesktopHotkeyGateway implements DesktopHotkeyGateway {
     });
 
     for (final entry in _bindings.entries) {
+      // SMTC 就绪接管物理媒体键期间仅注册 Ctrl+Alt 备用组合键，避免一次按键触发两次控制。
+      if (!includePhysicalMediaKeys && entry.key.startsWith('NativeKey')) {
+        continue;
+      }
       try {
         final shortcut = manager.registerWithOptions(
           hk.ShortcutOptions(

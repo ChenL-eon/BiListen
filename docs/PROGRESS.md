@@ -624,7 +624,35 @@
   - Android 端 APK 本轮未重新出包装机（9A 代码跨端共用无平台分支，待后续 9A~9D 完成后统一或按用户节奏出包）。
   - 按约定**仅本地 commit，未 push、未打 tag**。
 
+## 阶段 9B：Windows 系统媒体面板（SMTC）（二期第 2 项）
+
+### 9B.1 实现范围与架构（零新增 pub 依赖，原生 DLL + dart:ffi）
+- **自研 C++/WinRT DLL `biting_smtc.dll`**（`windows/biting_smtc/`）：CMake 独立 `SHARED` target，链接 `WindowsApp.lib` 与 `ole32`，通过 `ISystemMediaTransportControlsInterop::GetForWindow(hwnd)` 绑定 BiTing 主窗口 HWND；所有 WinRT 对象只在专用 STA 工作线程创建与操作（标准消息泵），下行 FFI 拷贝参数入队立即返回，上行 WinRT 事件只写整数 code 入队由 Dart `Timer.periodic`（200ms）轮询拉取，绝不在非 Dart 线程跑 FFI 回调；`biting_smtc_stop()` 幂等 join 工作线程、注销订阅并释放 SMTC COM 对象。
+- **纯 `dart:ffi` 桥接**（`native_smtc_bridge.dart`）：仅用内置 `dart:ffi` + 系统 `msvcrt.dll` 的 `malloc/free` 分配释放 UTF-8 缓冲（`finally` 成对释放），不引入未授权的 `package:ffi`。`SmtcBridge` 抽象 + `const NoopSmtcBridge` 保证 Android、测试与 DLL 加载失败环境安全降级。
+- **封面本地上传（`SmtcCoverCache`）**：针对 SMTC 系统后台直接拉 B 站封面 URL 无 Referer 可能被 403 的坑，用独立 Dio（带封面 `Referer`/`User-Agent`，URL `normalizeImageUrl` 补 https）预下载到系统临时目录 `BiTingSMTC/smtc_cover_<md5>.jpg`（先写 `.part` 再原子 rename，滚动清理 7 天前旧文件），原生优先用 `StorageFile::GetFileFromPathAsync` + `CreateFromFile` 设置封面流，失败回退 `CreateFromUri`。异步下载完成只补发一次纯 `setMetadata(coverPath: ...)`，并校验请求序号与 `bvid:cid` 曲目身份，切歌后旧封面绝不串图。
+- **时间线解耦与真实分集时长**（实机抓出的真问题修复）：
+  - 原生 `SetMetadata` 不再写 `TimelineProperties`，杜绝封面/标题补全时把进度清零；
+  - Dart `_durationMsOf` 只采用播放器真实解析的 `s.duration`（不再用多 P 稿件整稿 `durationSec` 兜底），刷新条件由「仅从 0 变有值」改为 `durationMs != _lastSentDurationMs`，保证首帧估值（整稿时长）变为真实分集时长时立即修正系统面板总时长。
+- **热键互斥与开关**：设置页桌面行为卡片新增 `Key('settings_smtc_switch')` 开关，持久化 `biting.desktop.smtc_enabled`（默认开启）。只有收到原生 `initResult` 且 `value == 0` 才回调 `onSmtcActiveChanged(true)` 通知桌面壳注销物理媒体键热键（`NativeKey179/176/177`，`includePhysicalMediaKeys: false`），保留 `Ctrl+Alt+P / → / ←` 备用键；init 失败、1800ms 超时或手动关开关立即恢复物理媒体键热键。`SmtcController` 严格配对通知 `_notifiedActive`（未成功激活过绝不补发多余的 `false`）。
+- **构建与 CI**：`windows/CMakeLists.txt` 引入 `add_subdirectory(biting_smtc)` 并随 Release 输出；`release_tool.py`（含包内说明 `windows_package_note.txt`）与 `.github/workflows/windows.yml`、`release.yml` 均强制校验 `biting_smtc.dll` 存在非空；README 清理了旧「不做 SMTC」表述并补充使用与互斥说明；详细 FFI 契约见 `docs/API.md` 第 9 节。
+
+### 9B.2 质量门禁与 Windows 系统级实机验收结果（真实执行）
+- `dart format lib/src/desktop test/desktop` 已跑；`flutter analyze lib test tool` → **`No issues found!`**；`flutter test` → **`+176: All tests passed!`**（9B 新增 14 项单测/widget 测试，含分集时长修正、封面补发不扰时间线/切歌作废、热键互斥、开关持久化、退出零重注册）。
+- `flutter build windows --release` 构建成功，产物 `biting_smtc.dll`（74,752 B）位于 Release 根目录；最新构建临时打包 zip 经 `tool/release_tool.py verify-win-zip` 校验通过（含 `biting_smtc.dll` 共 9 项关键文件核验）。
+- **本机 Win11 系统级 WinRT 外部探针实测（独立 C++/WinRT `smtc_probe.exe` 在 `.refs` gitignore 目录，直接查询系统真实会话与模拟系统面板指令）**：
+  - 元数据与封面流：`TITLE`/`ARTIST` 与当前播放分集一致，封面流真实可读（`THUMB=BYTES(412098, JPEG, FF D8 FF E0 ...)` 与 `BYTES(359794, JPEG, ...)`），切歌后封面同步切换；
+  - 时长与进度：第 1 首 `EndMs=248546`、第 2 首 `EndMs=159957`（真实分集时长，非整稿 11732000）；
+  - SMTC 面板反向控制：`pause` 后播放器真停（间隔 2s 两次 `PosMs` 不变）→ `seek 20000` 精确落点 `PosMs=20000` → `play` 恢复推进 → `next` / `previous` 在多首队列中真实切到另一首再切回（标题与封面同步更新）；
+  - 物理媒体键互斥：SMTC 确认接管后发硬件 `VK_MEDIA_PLAY_PAUSE` 两次，依次单次切换 `Playing(4) → Paused(5) → Playing(4)`，无双触发跳变；
+  - 设置页 SMTC 开关实窗点击（`CopyFromScreen` 真实屏幕像素 + 客户区物理鼠标点击）：关闭开关后系统会话 `TOTAL_SESSIONS=0`，物理媒体键回退由 App 热键成功单次接管；重开开关后会话恢复（`TOTAL_SESSIONS=1`）且封面/元数据/当前暂停态完整同步；
+  - 托盘与退出：真实鼠标点击标题栏 X 后窗口隐藏（`IsWindowVisible=False`）、进程保留、托盘内音乐与 SMTC 持续播放；外部 `WM_CLOSE` 不可取消关闭路径退出后 `biting.exe` 剩余进程数 = **0**、`TOTAL_SESSIONS` = **0**，无 `smtc`/`biting` 孤儿进程残留。
+- **未执行项（按验收诚信铁律如实标注，不夸大）**：
+  - 本机任务栏为 Win11 定制 XAML 任务栏（`TrayNotifyWnd` 下无经典 `ToolbarWindow32`，模拟点 `^` 展开面板未打开），未自动物理点击托盘右键菜单「退出 BiTing」；`quitApplication()` 内部调用的 `_cleanupResourcesBeforeExit()` 与原生关闭清理路径已验证进程与 SMTC 会话清零，**留待用户亲手右键托盘点一次「退出 BiTing」确认手感与干净退出**。
+  - 干净全新解压 zip 的人工双击安装体验与远端 GitHub Actions（`windows.yml`/`release.yml`）云端编译因遵守「未经确认不 push」尚未触发执行。
+  - 按约定**仅本地 commit，未 push、未打 tag**。
+
 ## 变更日志
+- 2026-12-29：**阶段 9B（Windows 系统媒体面板 SMTC）开发完成、系统级实机验收通过并本地提交**：自研 `biting_smtc.dll`（C++/WinRT STA 工作线程 + 队列 + 事件泵，`ISystemMediaTransportControlsInterop` 绑定 HWND）+ 纯 `dart:ffi` 桥（零新增 pub 依赖）；`SmtcController` 节流推送、封面经 `SmtcCoverCache` 预下载本地流上屏、真实分集时长修正与元数据/时间线解耦（实机修复进度清零与整稿时长污染 2 个真问题）；仅 `initResult(0)` 后接管物理媒体键并与 App 热键互斥防双跳（保留 `Ctrl+Alt` 备用键），设置页新增 SMTC 开关（默认开、持久化）；CMake/CI/zip 校验/README/`API.md` 同步。`analyze` 0 issue、`test` 176/176 全绿、Windows release 构建与 zip 门禁通过，外部 WinRT 探针实测封面流可读、SMTC play/pause/next/previous/seek 与物理媒体键单次控制、设置页开关关闭会话与热键回退恢复、点 X 进托盘续播及退出后进程/SMTC 会话清零全部通过。托盘右键「退出 BiTing」菜单物理点击留用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9A（云端收藏夹与云端播放历史只读展示）开发完成并本地提交**：资料库扩为 3 Tab（新增「云端」，懒加载），含未登录引导卡、云端收藏夹列表/二级详情分页/可播条目队列播放、非视频条目原样展示与 UI 提示、云端历史 `cursor` 游标分页去重与 `progress` 断点续播；`AGENTS.md` / `PRD.md` / `API.md` 已同步授权范围与接口实测记录；新增 4 份 fixture（含 1 份 2026-12-29 真线上响应 `cloud_fav_resource_online.json`）与 11 项单测/widget 测试。`analyze` 0 issue、`test` 162/162 全绿、Windows release 构建成功并实窗截图核验游客态 UI；匿名线上只读冒烟通过（公开收藏夹列表/夹内资源 `code=0`、匿名历史 `-101`）。账号登录态下私密收藏夹/云端历史翻页与续播待用户扫码实机验收。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 8（发布收口）正式完成并发布 `v0.1.0`（本条由纯 `docs:` commit 补记，仅改 `docs/PROGRESS.md` 与 `README.md`，不改动出包代码与 tag）**：出包提交 `709d67218fdbd530aae13ba37b84615caecece23`（前置阶段 8 主体提交 `cacef18` + `apksigner` 37.x `V2 Signer` 输出格式兼容修复）；日常 `CI`（`52523614332`）、`Build Windows`（`52523614255`）、`Release` 手动试跑（`52523618820`，`publish` 按预期跳过）与正式 tag 推送触发的 `Release`（`52525717612`）全部 `success`。正式发布页 <https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0> 已上线，4 个正式附件（arm64 APK、universal APK、Windows zip、`SHA256SUMS.txt`）已从线上实际下载复核字节数、MD5、SHA-256 与 `SHA256SUMS.txt`/正文哈希表完全一致，两个 APK 独立解析证书指纹均为 `bc17aba4...`。待用户在实体手机上做正式包覆盖装机数据保留确认与密钥离线备份。
 - 2026-12-27：**阶段 7 远端 CI 与 Build Windows 双双全绿与绿色包三重核验通过（纯文档补记，忽略 CI 触发）**：
@@ -650,5 +678,5 @@
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
 ## 项目发布状态与后续可选验收（v0.1.0 已正式发布）
-- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地完成待登录态验收与 push 确认）→ 9B（Windows SMTC）→ 9C（LRC 与 Windows 桌面歌词）→ 9D（密码/短信登录）** 顺序推进，每阶段仅本地 commit、未经确认不 push。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
+- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地 commit `a71bf06`）→ 9B（Windows SMTC，已完成系统级实机验收并本地 commit）→ 9C（LRC 与 Windows 桌面歌词，下一项）→ 9D（密码/短信登录）** 顺序推进，每阶段仅本地 commit、未经确认绝不 push、不打 tag。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
 - **发布后用户亲手确认项（可选/非阻塞开发）**：① 在实体手机上用 Release 页的 `BiTing-0.1.0-android-arm64.apk`（或本地预打同证书包）直接覆盖安装（无需卸载），确认登录 Cookie、本地收藏与播放历史完整保留；② 在 Windows 完整解压正式 zip 运行 `biting.exe`，在设置页「关于」核对版本 `0.1.0 (1)`；③ 将 `E:\DevTools\biting-signing\biting-release.jks` 与 `KEYSTORE_INFO.txt`（密码）备份到 U 盘/移动硬盘等离线介质妥善保存（**后续所有版本必须沿用此密钥签名，丢失将无法覆盖升级**）。

@@ -171,15 +171,22 @@ class _FakeTrayGateway implements DesktopTrayGateway {
 class _FakeHotkeyGateway implements DesktopHotkeyGateway {
   bool disposed = false;
   int registerCalls = 0;
+  bool lastIncludePhysicalMediaKeys = true;
+  final List<bool> includePhysicalMediaKeysHistory = <bool>[];
   void Function(DesktopMediaAction action)? onAction;
 
   @override
   List<String> register({
     required void Function(DesktopMediaAction action) onAction,
+    bool includePhysicalMediaKeys = true,
   }) {
     registerCalls++;
+    lastIncludePhysicalMediaKeys = includePhysicalMediaKeys;
+    includePhysicalMediaKeysHistory.add(includePhysicalMediaKeys);
     this.onAction = onAction;
-    return const <String>['媒体键 播放/暂停', 'Ctrl+Alt+P'];
+    return includePhysicalMediaKeys
+        ? const <String>['媒体键 播放/暂停', 'Ctrl+Alt+P']
+        : const <String>['Ctrl+Alt+P'];
   }
 
   @override

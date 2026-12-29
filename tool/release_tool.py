@@ -8,7 +8,7 @@
   cleanup-keystore      仅在 GitHub Actions 环境（GITHUB_ACTIONS=true）清理临时密钥文件（防误删本机配置）
   verify-apk            校验 APK 的 ABI 目录与零桌面原生库
   verify-apk-signing    用 build-tools 的 apksigner.jar 校验签名有效且证书指纹为正式证书
-  verify-win-zip        校验 Windows 绿色 zip 内 7 项关键文件存在且非空
+  verify-win-zip        校验 Windows 绿色 zip 内关键文件（含 biting_smtc.dll）存在且非空
   make-sums             生成 SHA256SUMS.txt 并渲染 Release 说明正文
 """
 from __future__ import annotations
@@ -248,6 +248,7 @@ def verify_win_zip_entries(p: Path) -> None:
         'media_kit_libs_windows_audio_plugin.dll',
         'data/app.so',
         'cnativeapi.dll',
+        'biting_smtc.dll',
         'data/flutter_assets/windows/runner/resources/app_icon.ico',
         'README.txt',
     ]
