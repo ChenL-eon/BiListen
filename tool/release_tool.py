@@ -26,6 +26,10 @@ from pathlib import Path
 
 EXPECTED_CERT_SHA256 = 'bc17aba4bc1a236b8e597c0c0176fc3bc1fb7095c354045ed769aeb376ed0df8'
 EXPECTED_CERT_SHA256_COLON = 'BC:17:AB:A4:BC:1A:23:6B:8E:59:7C:0C:01:76:FC:3B:C1:FB:70:95:C3:54:04:5E:D7:69:AE:B3:76:ED:0D:F8'
+# 兼容不同 build-tools 版本 apksigner 输出格式：
+#   旧版（如 36.0.0）：Signer #1 certificate SHA-256 digest: <hex>（#1 后为空格）
+#   新版（如 37.0.0）：V2 Signer: certificate SHA-256 digest: <hex>（V2 Signer 后有冒号）
+CERT_DIGEST_RE = r'(?:Signer #1\s+|V\d+\s+Signer:\s+)certificate SHA-256 digest:\s*([0-9a-fA-F]+)'
 
 
 def read_version() -> tuple[str, str]:
@@ -213,15 +217,27 @@ def cmd_verify_apk_signing(args: argparse.Namespace) -> None:
         out = (r.stdout or '') + '\n' + (r.stderr or '')
         if r.returncode != 0:
             raise SystemExit(f'ERROR: {p.name} apksigner 验签失败:\n{out}')
-        m = re.search(r'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)', out)
-        if not m:
-            raise SystemExit(f'ERROR: {p.name} 未能解析出 Signer #1 证书 SHA-256:\n{out}')
-        digest = m.group(1).lower()
-        if digest != EXPECTED_CERT_SHA256:
+        matches = re.findall(CERT_DIGEST_RE, out)
+        if not matches:
+            raise SystemExit(f'ERROR: {p.name} 未能解析出签名证书 SHA-256:\n{out}')
+        digests = sorted({d.lower() for d in matches})
+        if any(d != EXPECTED_CERT_SHA256 for d in digests):
             raise SystemExit(
-                f'ERROR: {p.name} 证书指纹不匹配！实际={digest}，预期正式证书={EXPECTED_CERT_SHA256}'
+                f'ERROR: {p.name} 证书指纹不匹配！实际={digests}，预期正式证书={EXPECTED_CERT_SHA256}'
             )
-        print(f'APK_SIGNATURE_OK file={p.name} cert_sha256={digest} (bc17aba4...)')
+        print(f'APK_SIGNATURE_OK file={p.name} cert_sha256={digests[0]} (bc17aba4...)')
+
+
+def _self_check_cert_regex() -> None:
+    samples = [
+        'Signer #1 certificate SHA-256 digest: ' + EXPECTED_CERT_SHA256,
+        'V2 Signer: certificate SHA-256 digest: ' + EXPECTED_CERT_SHA256,
+        'V3 Signer: certificate SHA-256 digest: ' + EXPECTED_CERT_SHA256.upper(),
+        'V2 Signer: certificate DN: C=US, O=Android\nV2 Signer: certificate SHA-256 digest: ' + EXPECTED_CERT_SHA256,
+    ]
+    for s in samples:
+        m = re.findall(CERT_DIGEST_RE, s)
+        assert m and m[0].lower() == EXPECTED_CERT_SHA256, f'正则自测失败: {s}'
 
 
 def verify_win_zip_entries(p: Path) -> None:
