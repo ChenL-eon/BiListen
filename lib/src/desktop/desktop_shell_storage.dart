@@ -18,6 +18,8 @@ class DesktopShellPrefs {
     this.closeToTray = true,
     this.minimizeToTray = false,
     this.smtcEnabled = true,
+    this.lyricsEnabled = false,
+    this.lyricsLocked = false,
   });
 
   final WindowBoundsData? windowBounds;
@@ -28,12 +30,20 @@ class DesktopShellPrefs {
   /// 是否启用 Windows SMTC 系统媒体面板（默认 true；开启且就绪期间接管物理媒体键）。
   final bool smtcEnabled;
 
+  /// 是否启用 Windows 桌面悬浮歌词（二期 9C，默认 false，由用户主动开启）。
+  final bool lyricsEnabled;
+
+  /// 桌面悬浮歌词是否锁定为鼠标穿透态（默认 false；锁定后可通过设置页/托盘菜单解锁）。
+  final bool lyricsLocked;
+
   DesktopShellPrefs copyWith({
     WindowBoundsData? windowBounds,
     bool? isMaximized,
     bool? closeToTray,
     bool? minimizeToTray,
     bool? smtcEnabled,
+    bool? lyricsEnabled,
+    bool? lyricsLocked,
   }) {
     return DesktopShellPrefs(
       windowBounds: windowBounds ?? this.windowBounds,
@@ -41,6 +51,8 @@ class DesktopShellPrefs {
       closeToTray: closeToTray ?? this.closeToTray,
       minimizeToTray: minimizeToTray ?? this.minimizeToTray,
       smtcEnabled: smtcEnabled ?? this.smtcEnabled,
+      lyricsEnabled: lyricsEnabled ?? this.lyricsEnabled,
+      lyricsLocked: lyricsLocked ?? this.lyricsLocked,
     );
   }
 
@@ -51,7 +63,9 @@ class DesktopShellPrefs {
       other.isMaximized == isMaximized &&
       other.closeToTray == closeToTray &&
       other.minimizeToTray == minimizeToTray &&
-      other.smtcEnabled == smtcEnabled;
+      other.smtcEnabled == smtcEnabled &&
+      other.lyricsEnabled == lyricsEnabled &&
+      other.lyricsLocked == lyricsLocked;
 
   @override
   int get hashCode => Object.hash(
@@ -60,6 +74,8 @@ class DesktopShellPrefs {
     closeToTray,
     minimizeToTray,
     smtcEnabled,
+    lyricsEnabled,
+    lyricsLocked,
   );
 
   @override
@@ -76,6 +92,11 @@ class DesktopShellStorage {
   static const String keyCloseToTray = 'biting.desktop.close_to_tray';
   static const String keyMinimizeToTray = 'biting.desktop.minimize_to_tray';
   static const String keySmtcEnabled = 'biting.desktop.smtc_enabled';
+  static const String keyLyricsEnabled = 'biting.desktop.lyrics_enabled';
+  static const String keyLyricsLocked = 'biting.desktop.lyrics_locked';
+  static const String keyLyricsWindowX = 'biting.desktop.lyrics_window_x';
+  static const String keyLyricsWindowY = 'biting.desktop.lyrics_window_y';
+  static const String keyLyricsFontScale = 'biting.desktop.lyrics_font_scale';
 
   static const double minWindowWidth = kDesktopMinWindowWidth;
   static const double minWindowHeight = kDesktopMinWindowHeight;
@@ -87,6 +108,13 @@ class DesktopShellStorage {
 
   SharedPreferences? _prefs;
   DesktopShellPrefs _memory = const DesktopShellPrefs();
+  int? _lyricsX;
+  int? _lyricsY;
+  int _lyricsFontScale = 100;
+
+  int? get lyricsX => _lyricsX;
+  int? get lyricsY => _lyricsY;
+  int get lyricsFontScale => _lyricsFontScale;
 
   Future<SharedPreferences?> _resolvePrefs() async {
     if (_prefs != null) return _prefs;
@@ -117,6 +145,14 @@ class DesktopShellStorage {
         closeToTray: prefs.getBool(keyCloseToTray) ?? true,
         minimizeToTray: prefs.getBool(keyMinimizeToTray) ?? false,
         smtcEnabled: prefs.getBool(keySmtcEnabled) ?? true,
+        lyricsEnabled: prefs.getBool(keyLyricsEnabled) ?? false,
+        lyricsLocked: prefs.getBool(keyLyricsLocked) ?? false,
+      );
+      _lyricsX = prefs.getInt(keyLyricsWindowX);
+      _lyricsY = prefs.getInt(keyLyricsWindowY);
+      _lyricsFontScale = (prefs.getInt(keyLyricsFontScale) ?? 100).clamp(
+        80,
+        160,
       );
       _memory = loaded;
       return loaded;
@@ -171,6 +207,52 @@ class DesktopShellStorage {
     if (prefs == null) return;
     try {
       await prefs.setBool(keySmtcEnabled, value);
+    } on Object {
+      // 忽略写入异常，保留会话值。
+    }
+  }
+
+  Future<void> saveLyricsEnabled(bool value) async {
+    _memory = _memory.copyWith(lyricsEnabled: value);
+    final prefs = await _resolvePrefs();
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(keyLyricsEnabled, value);
+    } on Object {
+      // 忽略写入异常，保留会话值。
+    }
+  }
+
+  Future<void> saveLyricsLocked(bool value) async {
+    _memory = _memory.copyWith(lyricsLocked: value);
+    final prefs = await _resolvePrefs();
+    if (prefs == null) return;
+    try {
+      await prefs.setBool(keyLyricsLocked, value);
+    } on Object {
+      // 忽略写入异常，保留会话值。
+    }
+  }
+
+  /// 保存桌面悬浮歌词窗口坐标与字号缩放百分比（拖动结束、滚轮缩放或退出前调用）。
+  Future<void> saveLyricsPlacement(int? x, int? y, int fontScale) async {
+    _lyricsX = x;
+    _lyricsY = y;
+    _lyricsFontScale = fontScale.clamp(80, 160);
+    final prefs = await _resolvePrefs();
+    if (prefs == null) return;
+    try {
+      await Future.wait([
+        if (x != null)
+          prefs.setInt(keyLyricsWindowX, x)
+        else
+          prefs.remove(keyLyricsWindowX),
+        if (y != null)
+          prefs.setInt(keyLyricsWindowY, y)
+        else
+          prefs.remove(keyLyricsWindowY),
+        prefs.setInt(keyLyricsFontScale, _lyricsFontScale),
+      ]);
     } on Object {
       // 忽略写入异常，保留会话值。
     }

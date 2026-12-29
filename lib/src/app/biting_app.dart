@@ -6,6 +6,7 @@ import '../core/theme/tokens.dart';
 import '../desktop/desktop_shell_providers.dart';
 import '../player/playback_providers.dart';
 import '../features/library/history_recorder.dart';
+import '../features/player/lyrics_providers.dart';
 import 'stage2_home_page.dart';
 
 /// 应用根组件。
@@ -19,6 +20,8 @@ class BiTingApp extends ConsumerWidget {
     ref.watch(historyRecorderProvider);
     // 保活 Windows 桌面壳（非 Windows / 测试环境下为纯内存空操作，不触碰原生库）。
     ref.watch(desktopShellKeepAliveProvider);
+    // 二期 9C：后台常驻监听切歌自动匹配歌词并同步桌面悬浮歌词（无需打开播放页也有词）。
+    ref.watch(lyricsControllerProvider);
     return MaterialApp(
       title: AppInfo.appName,
       debugShowCheckedModeBanner: false,

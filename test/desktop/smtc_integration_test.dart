@@ -46,10 +46,18 @@ class _MemTrayGateway implements DesktopTrayGateway {
     required void Function() onTogglePlay,
     required void Function() onNext,
     required void Function() onQuit,
+    void Function()? onToggleLyrics,
+    void Function()? onToggleLyricsLock,
   }) => true;
 
   @override
   void setPlayPauseLabel(String label) {}
+
+  @override
+  void setLyricsMenuLabels({
+    required String toggleLabel,
+    required String lockLabel,
+  }) {}
 
   @override
   void setTooltip(String tooltip) {}

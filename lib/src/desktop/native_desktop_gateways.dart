@@ -281,6 +281,8 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
   tm.TrayIcon? _tray;
   tm.Menu? _menu;
   tm.MenuItem? _playPauseItem;
+  tm.MenuItem? _lyricsToggleItem;
+  tm.MenuItem? _lyricsLockItem;
   final List<tm.MenuItem> _items = <tm.MenuItem>[];
   final List<int> _itemListenerIds = <int>[];
   final List<int> _trayListenerIds = <int>[];
@@ -288,6 +290,8 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
   bool _initialized = false;
   bool _disposed = false;
   String? _lastPlayPauseLabel;
+  String? _lastLyricsToggleLabel;
+  String? _lastLyricsLockLabel;
 
   @override
   bool initialize({
@@ -295,6 +299,8 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
     required void Function() onTogglePlay,
     required void Function() onNext,
     required void Function() onQuit,
+    void Function()? onToggleLyrics,
+    void Function()? onToggleLyricsLock,
   }) {
     if (_initialized || _disposed) return _initialized;
     try {
@@ -341,6 +347,25 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
       _bindMenuItem(playPauseItem, menu, onTogglePlay);
       _bindMenuItem(nextItem, menu, onNext);
       _playPauseItem = playPauseItem;
+
+      menu.addSeparator();
+
+      if (onToggleLyrics != null) {
+        final lyricsToggleItem = tm.MenuItem.createWithLabelAndType(
+          '开启桌面歌词',
+          tm.MenuItemType.normal,
+        );
+        _lyricsToggleItem = lyricsToggleItem;
+        _bindMenuItem(lyricsToggleItem, menu, onToggleLyrics);
+      }
+      if (onToggleLyricsLock != null) {
+        final lyricsLockItem = tm.MenuItem.createWithLabelAndType(
+          '锁定桌面歌词',
+          tm.MenuItemType.normal,
+        );
+        _lyricsLockItem = lyricsLockItem;
+        _bindMenuItem(lyricsLockItem, menu, onToggleLyricsLock);
+      }
 
       menu.addSeparator();
 
@@ -399,6 +424,28 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
     try {
       final item = _playPauseItem;
       if (item != null) item.label = label;
+    } on Object {
+      // 桌面原生调用异常安全忽略，不影响主流程。
+    }
+  }
+
+  @override
+  void setLyricsMenuLabels({
+    required String toggleLabel,
+    required String lockLabel,
+  }) {
+    if (_disposed) return;
+    try {
+      if (toggleLabel != _lastLyricsToggleLabel) {
+        _lastLyricsToggleLabel = toggleLabel;
+        final item = _lyricsToggleItem;
+        if (item != null) item.label = toggleLabel;
+      }
+      if (lockLabel != _lastLyricsLockLabel) {
+        _lastLyricsLockLabel = lockLabel;
+        final item = _lyricsLockItem;
+        if (item != null) item.label = lockLabel;
+      }
     } on Object {
       // 桌面原生调用异常安全忽略，不影响主流程。
     }

@@ -135,6 +135,10 @@ class _FakeTrayGateway implements DesktopTrayGateway {
   void Function()? onTogglePlay;
   void Function()? onNext;
   void Function()? onQuit;
+  void Function()? onToggleLyrics;
+  void Function()? onToggleLyricsLock;
+  String lyricsToggleLabel = '';
+  String lyricsLockLabel = '';
 
   @override
   bool initialize({
@@ -142,7 +146,11 @@ class _FakeTrayGateway implements DesktopTrayGateway {
     required void Function() onTogglePlay,
     required void Function() onNext,
     required void Function() onQuit,
+    void Function()? onToggleLyrics,
+    void Function()? onToggleLyricsLock,
   }) {
+    this.onToggleLyrics = onToggleLyrics;
+    this.onToggleLyricsLock = onToggleLyricsLock;
     initialized = true;
     this.onActivateWindow = onActivateWindow;
     this.onTogglePlay = onTogglePlay;
@@ -155,6 +163,15 @@ class _FakeTrayGateway implements DesktopTrayGateway {
   void setPlayPauseLabel(String label) {
     playPauseLabel = label;
     labelHistory.add(label);
+  }
+
+  @override
+  void setLyricsMenuLabels({
+    required String toggleLabel,
+    required String lockLabel,
+  }) {
+    lyricsToggleLabel = toggleLabel;
+    lyricsLockLabel = lockLabel;
   }
 
   @override

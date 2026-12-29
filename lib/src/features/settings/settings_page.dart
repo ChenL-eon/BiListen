@@ -272,6 +272,42 @@ class SettingsPage extends ConsumerWidget {
                             },
                           ),
                           SwitchListTile(
+                            key: const Key('settings_desktop_lyrics_switch'),
+                            title: const Text('桌面悬浮歌词'),
+                            subtitle: const Text(
+                              '在桌面置顶显示半透明圆角双行歌词。未锁定时按住正文拖动位置、滚轮缩放字号；也支持系统托盘右键菜单开关。',
+                              style: TextStyle(
+                                color: AppTokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            value: desktopPrefs.lyricsEnabled,
+                            onChanged: (v) {
+                              ref
+                                  .read(desktopBehaviorPrefsProvider.notifier)
+                                  .setLyricsEnabled(v);
+                            },
+                          ),
+                          SwitchListTile(
+                            key: const Key(
+                              'settings_desktop_lyrics_lock_switch',
+                            ),
+                            title: const Text('锁定桌面歌词（鼠标穿透）'),
+                            subtitle: const Text(
+                              '锁定后歌词窗鼠标穿透，点击不会挡住下方软件。解锁方式：本设置开关、系统托盘右键「解锁桌面歌词」或播放页歌词面板锁定按钮。',
+                              style: TextStyle(
+                                color: AppTokens.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            value: desktopPrefs.lyricsLocked,
+                            onChanged: (v) {
+                              ref
+                                  .read(desktopBehaviorPrefsProvider.notifier)
+                                  .setLyricsLocked(v);
+                            },
+                          ),
+                          SwitchListTile(
                             key: const Key('settings_smtc_switch'),
                             title: const Text('Windows 系统媒体面板（SMTC）'),
                             subtitle: const Text(

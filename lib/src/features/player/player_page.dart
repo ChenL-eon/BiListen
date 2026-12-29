@@ -14,11 +14,13 @@ import '../../widgets/wave_seek_bar.dart';
 import '../detail/video_detail_sheet.dart';
 import '../library/library_providers.dart';
 import '../settings/settings_providers.dart';
+import 'lyric_panel.dart';
 import 'queue_page.dart';
 
 /// 全屏播放页（阶段 6 按参考稿 DUMO 播放页视觉高还原 + Windows 宽屏双栏适配）。
 ///
-/// 保留红线：只播音频（无视频画面）、无歌词、无倍速、无定时关闭。
+/// 保留红线：只播音频（无视频画面）、无倍速、无定时关闭。
+/// 二期 9C 新增 LRC 行级歌词切换视图（默认保持黑胶视图，用户点击「歌词」切换）。
 /// 原稿中部的评论/下载/列表三图标替换为真实合规功能：稿件详情选集、音量调节、音质定位。
 class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key});
@@ -29,6 +31,7 @@ class PlayerPage extends ConsumerStatefulWidget {
 
 class _PlayerPageState extends ConsumerState<PlayerPage> {
   bool _dragging = false;
+  bool _showLyrics = false;
   double _dragSeconds = 0;
   final GlobalKey _qualitySectionKey = GlobalKey();
 
@@ -286,14 +289,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         children: [
           backCircle,
           const Spacer(),
-          const Text(
-            '正在播放',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.2,
-              color: AppTokens.textSecondary,
-            ),
+          _PlayerModeCapsule(
+            showLyrics: _showLyrics,
+            onChanged: (v) => setState(() => _showLyrics = v),
           ),
           const Spacer(),
           _QualityPill(
@@ -597,14 +595,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                           padding: const EdgeInsets.only(
                             right: AppTokens.spaceLg,
                           ),
-                          child: VinylHeroArtwork(
-                            coverUrl: track.coverUrl,
-                            coverSize: math.min(
-                              MediaQuery.sizeOf(context).height * 0.48,
-                              340,
-                            ),
-                            exposeRatio: 0.58,
-                          ),
+                          child: _showLyrics
+                              ? SizedBox(
+                                  height: math.min(
+                                    MediaQuery.sizeOf(context).height * 0.56,
+                                    420,
+                                  ),
+                                  child: const LyricPanel(),
+                                )
+                              : VinylHeroArtwork(
+                                  coverUrl: track.coverUrl,
+                                  coverSize: math.min(
+                                    MediaQuery.sizeOf(context).height * 0.48,
+                                    340,
+                                  ),
+                                  exposeRatio: 0.58,
+                                ),
                         ),
                       ),
                     ),
@@ -657,11 +663,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
           topBar,
           const SizedBox(height: AppTokens.spaceXs),
           Center(
-            child: VinylHeroArtwork(
-              coverUrl: track.coverUrl,
-              coverSize: coverSize,
-              exposeRatio: 0.38,
-            ),
+            child: _showLyrics
+                ? SizedBox(height: coverSize + 96, child: const LyricPanel())
+                : VinylHeroArtwork(
+                    coverUrl: track.coverUrl,
+                    coverSize: coverSize,
+                    exposeRatio: 0.38,
+                  ),
           ),
           const SizedBox(height: AppTokens.spaceMd),
           titleBlock,
@@ -752,6 +760,74 @@ class _ToolSquareButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 顶栏中央「黑胶 / 歌词」分段切换胶囊（紧凑高度不挤压下方布局）。
+class _PlayerModeCapsule extends StatelessWidget {
+  const _PlayerModeCapsule({required this.showLyrics, required this.onChanged});
+
+  final bool showLyrics;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment({
+      required Key key,
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Material(
+        key: key,
+        color: selected ? AppTokens.cardWhite : AppTokens.transparent,
+        borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+        elevation: selected ? 1 : 0,
+        shadowColor: AppTokens.emerald.withValues(alpha: 0.15),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected
+                    ? AppTokens.emeraldDeep
+                    : AppTokens.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppTokens.emeraldSoft.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular(AppTokens.radiusPill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          segment(
+            key: const Key('player_tab_vinyl'),
+            label: '黑胶',
+            selected: !showLyrics,
+            onTap: () => onChanged(false),
+          ),
+          segment(
+            key: const Key('player_tab_lyrics'),
+            label: '歌词',
+            selected: showLyrics,
+            onTap: () => onChanged(true),
+          ),
+        ],
       ),
     );
   }

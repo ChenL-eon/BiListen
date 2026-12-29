@@ -63,7 +63,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
    - 注意：阶段 8 起，CI 的 Android job 若检测到 Secrets 中已配置 `ANDROID_KEYSTORE_BASE64` 则自动使用正式证书签名并核对 `bc17aba4...` 指纹（此时 CI 包也可直接覆盖装机）；未配置 Secrets 的仓库 fork 才回退 debug 签名（此时仅作编译验证，不可覆盖正式证书包）。日常正式版下载仍推荐直接使用 GitHub Releases 页面产物。
 2. **`.github/workflows/windows.yml`（Build Windows）**：推送 `main` 或手动 `workflow_dispatch` 时在 `windows-latest` 运行（纯改 `docs/**` 或 `README.md` 不会触发；`v*` tag 的正式包统一交给 `release.yml` 构建，避免重复打包）：
    - `flutter build windows --release`（使用 `media_kit_libs_windows_audio` 纯音频 libmpv，CMake 自动下载校验 `libmpv-2.dll`）；
-   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiTing-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`biting_smtc.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验；
+   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiTing-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`biting_smtc.dll`、`biting_lyrics.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验（Windows job 打包前还会把 `tool/windows_package_note.txt` 拷为 Release 目录下的 `README.txt`）；
    - 上传 Artifact `BiTing-windows-x64-portable`（含内层版本 zip 和 `windows-zip-md5.txt`）。**必须完整解压整个 zip 到一个文件夹后双击 `biting.exe`**。
 3. **`.github/workflows/release.yml`（Release，阶段 8 新增正式发布流水线）**：推送 `v*` tag（如 `v0.1.0`）或手动 `workflow_dispatch` 时运行：
    - **手动 `workflow_dispatch`（在 `main` 上触发）仅作试跑**：跑 `quality`（`analyze` + `test`）→ 双端构建与强校验，上传测试用 Artifact `release-pkg-android`（含 arm64 与 universal 两个正式签名 APK）、`release-pkg-windows`（含 Windows zip），**`publish` job 自动跳过、不创建 Release**，供正式打 tag 前验证包体与签名。
@@ -78,6 +78,11 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 - **阶段 6 UI 还原与真机验收修复**：已按用户两张参考稿完成极光渐变 + 翡翠绿主题、右露黑胶、正弦波浪进度、中央光环黑胶钮、个人中心三渐变卡与 Windows 宽屏（≥900px 左侧栏 + 全宽控制台 + 双栏播放页）适配，并完成 Android 真机「方案 A」与搜索焦点释放修复（本地 commit `4e5a6fa`，tag `m6-planA-fix`）。
 - **阶段 7（Windows 桌面壳）**：窗口位置/尺寸/最大化记忆与首帧恢复、点 X 进托盘（可配置）、最小化到托盘可选（默认普通最小化）、托盘右键菜单与动态「播放/暂停」文案、全局媒体键与 `Ctrl+Alt` 备用快捷键、设置页「桌面行为（Windows）」开关卡片均已实现、推送远端并通过 CI 与 Build Windows（里程碑 tag `m7-desktop-shell` 指向 `0f0cfa2`）。
 - **阶段 8（发布收口，已完成并正式发布 `v0.1.0`）**：Android release 改为读取 `android/key.properties` 使用正式密钥库（沿用 `bc17aba4...` 证书指纹，老用户覆盖安装数据保留）并配置 GitHub Actions Secrets；版本号与包名按 `pubspec.yaml` 自动收口（消除 `m7` 硬编码，新增 `app_info_test.dart` 防版本漂移）；新增 `.github/workflows/release.yml`，tag `v0.1.0`（指向出包提交 `709d672`）自动发布流水线 run `52525717612` 全绿，已上线 GitHub Release `v0.1.0` 并经线上实际下载复核 4 个附件哈希、签名证书与 ABI 一致（详见「正式版下载与安装」与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
+- **二期新增功能（2026-12-29 用户拍板，按 9A→9B→9C→9D 串行推进，仅本地提交、未经确认不 push）**：
+  - **9A 云端收藏夹与云端历史（只读）**：资料库新增「云端」Tab（收藏夹列表/二级详情分页/可播条目起播、云端历史游标分页与 `progress` 断点续播）；本地收藏/历史仍纯本地存储，不回写 B 站（已本地 commit `a71bf06`）。
+  - **9B Windows SMTC 系统媒体面板**：自研 `biting_smtc.dll`（C++/WinRT + `dart:ffi`）接入系统媒体控制，含本地封面流上屏、真实分集时长同步、SMTC 与物理媒体键热键互斥（保留 `Ctrl+Alt` 备用键）及设置页开关（已本地 commit `ea1f197`）。
+  - **9C 歌词展示与 Windows 桌面悬浮歌词**：播放页「黑胶 / 歌词」切换、B 站登录态 CC/AI 字幕优先 + 网易云公开 LRC 兜底（零 Cookie 外发、音频仍 100% B 站）、30s 时长容差防错配与手动重搜记忆、自研 `biting_lyrics.dll` Win32 置顶悬浮歌词（Proxy Owner 防托盘连带隐藏、锁定穿透三入口解锁）。已完成 Windows Release 本机实机验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+  - **9D 账号密码 / 短信验证码登录**：按序下一项开发（扫码登录始终为默认主入口）。
 - 队列暂存内存（App 进程内有效，杀进程重启清空，符合产品定义）。
 
 防发旧包提示：Flutter AOT 的 `libapp.so` 中文字符串按 UTF-16LE 存储、纯英文 Key 按 UTF-8 存储；解包检索特征字符串时需按对应编码核对。
@@ -95,7 +100,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - **点 X（`closeToTray`，默认 `true`）**：默认隐藏进系统托盘继续播放；设置页「关闭按钮最小化到托盘」可关闭。若系统发出不可取消关闭（关机/外部直接 `WM_CLOSE`）或正在走主动退出流程，则直接清理资源并放行退出，绝不拦截成托盘驻留。
   - **点最小化（`minimizeToTray`，默认 `false`）**：默认普通最小化缩到任务栏；设置页「最小化到系统托盘」开启后隐藏进托盘。
 - **系统托盘**：
-  - 左键单击或双击恢复并激活主窗口；右键弹出菜单：`显示主窗口`、`播放 / 暂停`（文案随播放状态切换，已做去重仅在文案变化时写原生接口）、`下一首` + 分隔线 + `退出 BiTing`，tooltip 为 `BiTing`。
+  - 左键单击或双击恢复并激活主窗口；右键弹出菜单：`显示主窗口`、`播放`（或 `暂停`，文案随播放状态切换且仅在变化时写原生接口）、`下一首` + 分隔线 + `开启桌面歌词`（开启后文案变 `关闭桌面歌词`）与 `锁定桌面歌词`（锁定后文案变 `解锁桌面歌词（鼠标穿透中）`）+ 分隔线 + `退出 BiTing`，tooltip 为 `BiTing`（桌面歌词菜单项在 Windows 桌面歌词控制器可用时挂载）。
   - **「退出 BiTing」**（`quitApplication()`）：不调用 `exit(0)`，先带超时保护地保存窗口状态 → 注销全局热键并移除托盘图标 → 请求关闭主窗口让 Flutter runner 正常退出（释放 SQLite 与 libmpv），并带超时兜底 `WM_CLOSE`。
 - **全局快捷键**（`hotkey_manager: 0.4.1` 新 API `package:hotkey_manager/native.dart`，底层 `cnativeapi` Win32 `RegisterHotKey`）：
   - 键盘媒体键：播放/暂停（`NativeKey179` / `0xB3`）、下一首（`NativeKey176` / `0xB0`）、上一首（`NativeKey177` / `0xB1`）——注意 Windows 端解析器只认 `NativeKey<vk>` 前缀，不能写 `MediaPlayPause` 字样；
@@ -108,6 +113,26 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - **封面本地上传**：`SmtcCoverCache` 用独立 Dio 携带封面 Referer/UA 预下载封面到系统临时目录 `BiTingSMTC/`（原子写入），原生通过 `StorageFile` 流设给 SMTC，避免系统后台拉 B 站 CDN 无 Referer 被 403；
   - 点 X 隐藏进托盘后播放与 SMTC 不中断；退出时 `SmtcController.dispose()` 同步 `stop` 原生工作线程（join、注销 WinRT 事件订阅、释放 SMTC COM 对象），不留孤儿线程或残留媒体会话；
   - Windows 打包必须包含 `biting_smtc.dll`（CMake target `biting_smtc` 编译进 Release 根目录，CI 与 `release_tool.py verify-win-zip` 已做强校验）。
+
+## 歌词展示与 Windows 桌面悬浮歌词（二期 9C，零新增 pub 依赖）
+
+- **双端歌词视图（Android + Windows）**：
+  - 全屏播放页顶部新增「黑胶 / 歌词」分段胶囊切换（默认仍为黑胶视图），歌词页顶部显示来源标签（`B 站 CC` / 网易云曲名·歌手）、手动匹配状态与工具栏按钮；
+  - 歌词解析为**行级 LRC**（不做逐字），支持当前行高亮居中自动跟播、点击任意歌词行跳转播放进度、手动拖拽列表或**鼠标滚轮滚动**时暂停自动跟随并弹出「回到当前行」胶囊（点击立即回中并恢复跟随）；
+  - **手动重搜弹窗**：打开即预填清洗后的歌名关键词（无需打字可直接点「搜索」），展示真实当前分集时长（非多 P 整稿时长）；网络超时/异常明确提示「歌词搜索超时或网络异常…」，真实空结果才提示「暂无搜索结果（可修改关键词后重试）」；支持点选候选版本（本地记忆该 `bvid:cid` 偏好，最多 200 条）与「恢复自动匹配」。
+- **歌词来源与防错配护栏**（接口细则与参数实测见 [`docs/API.md`](./docs/API.md) 第 10 节）：
+  - **登录 B 站账号后优先读 CC / AI 字幕**：仅登录态调 WBI 接口 `x/player/wbi/v2` 获取 `data.subtitle.subtitles`（游客实测该列表为空），按「人工中文 > 其它人工 > AI 中文 > 其它 AI」优先级最多尝试前 2 轨，BCC JSON 解析有效行 ≥ 3 行才采用；`subtitle_url` 的 `auth_key` 只存内存不持久化，字幕文件域名严格限制 `hdslb.com` / `bilibili.com` 子域；
+  - **网易云公开 LRC 兜底**：无 CC 字幕或游客态时，用独立 dio 调网易云公开搜索 `/api/cloudsearch/pc` 与歌词 `/api/song/lyric` 接口（只取 `lrc.lyric` 行级歌词文本，**绝不携带 B 站 Cookie、绝不下载/播放第三方音频**，BiTing 音频 100% 来自 B 站）；串行节流 ≥ 450ms、单次超时 6s；冷连接偶发超时在仓库层自动退避 350ms 并以 `Connection: close` 干净连接重试 1 次（真实 `songCount=0` 空结果绝不重试）；
+  - **时长容差防错配**：以引擎解析出的当前分集真实时长（而非多 P 整稿 `durationSec`）比对候选时长，容差 **30 秒**；容差内最多试前 3 个候选，全部超容差时不盲目错配，返回前 8 个候选请用户手动确认版本。
+- **Windows 桌面悬浮歌词**（自研 `biting_lyrics.dll` Win32 GDI+ 置顶分层窗口，Flutter 主线程同步调用、零自建线程/消息循环、零孤儿进程）：
+  - 置顶圆角半透明胶囊显示当前行 + 下一行，不抢焦点、不占任务栏按钮与 Alt+Tab；
+  - **开启/关闭入口**：设置页「桌面悬浮歌词」开关（`settings_desktop_lyrics_switch`，默认关闭）、歌词面板右上角显示器图标、系统托盘右键「开启桌面歌词 / 关闭桌面歌词」，三处状态实时同步并持久化（重启 App 自动恢复位置、字号、锁定态与开关）；
+  - **交互**：未锁定时按住正文拖动位置、鼠标滚轮缩放字号（80%~160%，以中心为锚点缩放后自动夹回屏幕工作区防超出边缘）；点原生窗右上角「关闭」会关闭悬浮窗并同步回写设置开关与主窗歌词页按钮状态；
+  - **锁定穿透与三条独立解锁路径**：锁定后设置 `WS_EX_TRANSPARENT` 真实鼠标穿透（点击落到下方窗口），**解锁永不锁死**：① 设置页「锁定桌面歌词（鼠标穿透）」开关；② 托盘右键「解锁桌面歌词（鼠标穿透中）」；③ 歌词面板右上角解锁图标；
+  - **托盘与最小化不消失**：原生窗口采用 DLL 私有的隐藏代理窗口（Proxy Owner）作为 owner，使主窗最小化或点 X 隐藏进托盘时桌面悬浮歌词**继续显示并实时跟播刷新**（`WM_SYSCOMMAND` 同时拦截 `SC_MINIMIZE`/`SC_MAXIMIZE` 防窗口被系统缩成小条）；
+  - **优雅退出零残留**：托盘「退出 BiTing」或系统关机/外部不可取消 `WM_CLOSE` 走统一资源清理链，同步销毁歌词窗口与 Proxy Owner、释放句柄并停止控制器（注：用脚本向主窗 `PostMessage(WM_CLOSE)` 会被 `window_manager` 视为不可取消关闭而直接退出进程，这是刻意保留的系统关机安全语义，与真实鼠标点 X 进托盘不同）；
+  - **打包**：Release 根目录必须包含 `biting_lyrics.dll`（CMake target `biting_lyrics`，CI 与 `release_tool.py verify-win-zip` 均已强制校验）。
+
 - **依赖与原生库打包（`pubspec.yaml`）**：
   - 精确锁定 `window_manager: 0.7.2`、`tray_manager: 0.9.2`、`hotkey_manager: 0.4.1`，三包统一走新 API 入口。
   - `hooks.user_defines.cnativeapi`：`skip_platforms: [android, ios, linux, macos]` 保证非 Windows 平台（含 Linux CI 测试宿主）不编译也不打包桌面原生核心（Android APK 内零 `.dll`）；`include_modules` 仅保留窗口/托盘/菜单/图像/快捷键/显示器/应用退出/画布闭包（含 `canvas_view`，否则链接缺 `FlushPendingWin32Canvases`），大幅缩短编译时间。
@@ -123,6 +148,14 @@ dart run tool/smoke_guest.dart
 ```
 
 覆盖：buvid 暖机 → WBI 搜索（含 `~`/`&` 特殊字符）→ 详情与选集 → DASH playurl → 桌面 UA/Referer 拉音频首 1KB（验 206）→ 扫码二维码生成。请勿高频连续运行。
+
+歌词线上冒烟（纯 Dart，只拉歌词文本、不下载音频，网易云请求不携带 B 站 Cookie）：
+
+```bash
+dart run tool/smoke_lyrics.dart
+```
+
+覆盖：标题噪声清洗保留歌名歌手 → TAKE 版按时长优选精准命中 → 普通版带噪声标题自动匹配 → 时长严重不符进入候选确认而不盲目错配 → 手动选择记忆命中 → 网易云请求全程零 Cookie 泄露（成功打印 `LYRICS_SMOKE_ALL_PASSED`，内置限流间隔，请勿高频连跑）。
 
 ## 本地环境排错备忘（首次实测踩坑记录）
 

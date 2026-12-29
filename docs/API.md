@@ -463,3 +463,71 @@ String wbiEncode(String value) =>
 - **未执行项（按验收诚信铁律如实标注）**：
   - 用户在本机 Win11 定制 XAML 任务栏上用鼠标亲手右键点击托盘图标并点「退出 BiTing」菜单项的物理点击动作未自动执行（`ToolbarWindow32` 不存在于该定制任务栏）；其内部 `quitApplication()` 调用的 `_cleanupResourcesBeforeExit()` 与原生 `requestClose/postNativeCloseMessage` 清理路径已在退出测试中验证进程退出与 SMTC 会话清零。留待用户亲手右键托盘点一次「退出 BiTing」做最终手感确认。
   - 本机尚未做干净 Windows 全新解压 CI 绿色包的双击启动体验（本地已用临时 zip 通过 `release_tool.py verify-win-zip` 包含 `biting_smtc.dll` 校验）；远端 CI / Build Windows 因遵守「未经确认不 push」尚未触发。
+
+---
+
+## 10. 二期 9C：歌词展示与 Windows 桌面悬浮歌词契约（2026-12-29 实现与实测）
+
+> **边界铁律**：歌词仅拉取**歌词文本与元信息**，绝不下载或播放任何第三方音频，BiTing 播放音频 100% 来自 B 站 `playurl`；歌词是**行级 LRC**（不做逐字卡拉 OK 时间戳）；Android 不做系统级悬浮窗。本阶段**零新增 pub 依赖**。
+
+### 10.1 B 站 CC / AI 字幕接口（经 `BiliClient`，仅登录态尝试）
+
+- **轨道列表接口**：`GET https://api.bilibili.com/x/player/wbi/v2`
+  - 必须走协议层 `BiliClient` 并带 WBI 签名（`WbiSignInterceptor` 自动处理 `/wbi/` 路径），自动带 CookieJar 下发的登录 Cookie（绝不手动拼 Cookie 字符串）。
+  - 参数：`bvid`、`cid`（当前分集真实 cid）。
+  - 响应路径：`data.subtitle.subtitles[]`，轨道元素字段（已按实测/契约解析）：
+    - `id`（int）、`lan`（如 `zh-CN` / `ai-zh`）、`lan_doc`（展示名）、`subtitle_url`（带 `//` 前缀需补 `https:`）、`type`、`ai_type`、`ai_status`。
+  - **登录态差异（2026-12-29 实测）**：游客（无 `SESSDATA`）请求 `subtitles` 恒为空数组，因此歌词仓库**只在 `authState` 为已登录态时**请求 `x/player/wbi/v2` 字幕；游客直接走网易云 LRC，避免无效 WBI 调用。
+  - `subtitle_url` 带 `auth_key` 时效签名（约 30 分钟过期），**只存内存会话缓存，绝不持久化到磁盘或日志**。
+- **CC 字幕轨道优先级**：人工中文（`lan` 以 `zh` 开头且非 AI） > 其它人工字幕 > AI 中文（`ai_type`/`ai_status` 标识或 `lan` 以 `ai-` 开头且中文） > 其它 AI 字幕；最多尝试前 **2** 轨（某轨拉取失败或解析有效行 `< 3` 行时自动换下一轨，避免单行广告字幕误判成功）。
+- **字幕 JSON（BCC）拉取与安全白名单**：
+  - 使用独立 Dio（不带 B 站 Cookie 拦截器）GET `subtitle_url`（`//` 自动补 `https:`）。
+  - **Host 白名单**：仅允许 `hdslb.com` / `bilibili.com` 及其子域（`host == domain || host.endsWith('.$domain')`），防接口被污染指向任意第三方地址。
+  - BCC JSON 结构：`body[]`，每项 `from`（秒，double/int）、`to`（秒，double/int）、`content`（文本字符串）；转换为毫秒时间轴 `LyricLine`，有效行 `< 3` 视为无效轨。
+
+### 10.2 网易云公开 LRC 兜底接口（独立 dio，绝不携带 B 站 Cookie）
+
+- **独立 `Dio` 实例**：不复用 `BiliClient`，不使用 B 站 Cookie 拦截器，并显式剥离 `Cookie` 请求头（线上冒烟 `cookieLeak=false` 已验证）；固定请求头：
+  - `User-Agent`: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36`
+  - `Referer`: `https://music.163.com/`
+- **限流与超时**：全局串行节流队列 `_scheduleNetease`（相邻请求起始间隔 ≥ **450ms**），`connectTimeout` / `receiveTimeout` 均为 **6s**。
+- **搜索接口**：`POST https://music.163.com/api/cloudsearch/pc`
+  - `Content-Type: application/x-www-form-urlencoded`，表单字段：`s=<关键词>`、`type='1'`（单曲）、`limit=<条数，自动链路默认 8、手动重搜 10>`、`offset='0'`。
+  - 返回：`code == 200` 且 `result.songCount == 0` 时 `result.songs` **缺省为 null**——这是**真实空结果**，正常返回空列表 `[]`，**绝不重试**。
+  - 候选字段：`result.songs[].id`（int 歌曲 id）、`name`（歌名）、`artists[].name`（歌手，多歌手以 ` / ` 拼接展示）、`duration`（**毫秒**，double/int）。
+  - **异常重试（实机修复 #7 收敛在仓库层）**：网络超时 / Dio 异常 / `code != 200` 等非真空异常时，最多尝试 **2** 次：第 1 次失败后**在节流队列外**退避 `searchRetryDelay`（默认 **350ms**，不阻塞其它排队请求），第 2 次请求 `Options.headers` 强制加 `'Connection': 'close'`（不复用可能半开的 keep-alive 连接——实测冷连接偶发 6163ms 超时、新连接 125~188ms 即恢复）。2 次均异常时：`throwOnError=true`（手动重搜）抛 `LyricsSearchException`；`throwOnError=false`（自动链路）返回 `[]` 继续尝试下一关键词或交候选态。UI 层 `searchManually` 只调一次仓库，**绝不嵌套重试放大请求**（避免 2×2=4 次请求）。
+- **歌词接口**：`GET https://music.163.com/api/song/lyric?id=<songId>&lv=1&kv=1&tv=-1`
+  - 解析 `lrc.lyric`（LRC 原文，含 `[mm:ss.xx]` 时间标签）；`nolyric == true` 或无 `lrc.lyric` 视为该曲无文本歌词（跳过尝试下一候选）。
+  - 只取 `lrc`（行级 LRC），不取逐字 `yrc`。
+- **关键词清洗与时长防错配（`LyricsRepository.resolveLyrics`）**：
+  - 标题清洗：剥离 `【...】`、`[Official Video]`、`MV`、`4K`、`Hi-Res` 等噪声括号/标签（保留歌名核心，如 `夜に駆ける`）；分 P 标题为 `P1`/`1`/`01` 等纯序号或纯噪音标题时跳过无意义 `partTitle`，优先用 `track.title`（主标题，往往带歌名与版本）+ 清洗后副标题组合检索。
+  - 多关键词降级：完整关键词 → 去掉尾部修饰的短关键词（`fallbackShortKeyword`）等有序尝试。
+  - **时长容差护栏**：优先比较候选 `duration`（ms）与**当前分集真实播放时长**（引擎解析出的 `state.duration`，**严禁用 `TrackRef.durationSec` 多 P 整稿总时长兜底**——实机曾出现整稿 11732s 污染匹配的问题）；容差 `durationToleranceMs = 30000`（30s）。
+    - 容差内最多按相关度/时长接近度试前 **3** 个候选拉歌词；匹配成功缓存 `LyricBundle` 到 `_sessionCache`（`bvid:cid` → bundle），**空结果/候选态不写 `_sessionCache`**。
+    - 全部候选超容差：返回 `LyricResolveType.candidates`（`ranked.take(8)` 个候选），UI 提示「找到同名歌曲但版本时长差距较大，请手动确认歌词版本」，**不盲目上屏错配歌词、不发 lyric 请求**。当前播放时长未解析出来（≤0）时不以整稿时长卡容差。
+  - **手动匹配记忆（仅本地）**：持久化于 `shared_preferences` 键 `biting.lyrics.manual_matches`（JSON map：`"bvid:cid"` → `{songId, name, artist}`，最多保留 **200** 条，淘汰最旧；不含 Cookie、不上传）。手动选择候选后立即拉歌词命中并记忆；「恢复自动匹配」清除该分集记忆与 `_sessionCache[key]` 并强制 `forceRefresh` 重新走自动链路。
+- **联网冒烟**：`dart run tool/smoke_lyrics.dart`（只拉歌词文本，检查清洗/TAKE 版时长优选/普通版匹配/超容差候选护栏/手动记忆命中/网易云零 Cookie 6 项，成功打印 `LYRICS_SMOKE_ALL_PASSED`）。
+
+### 10.3 Windows 桌面悬浮歌词原生 FFI 契约（`windows/biting_lyrics/biting_lyrics.cpp` ↔ `native_desktop_lyrics_bridge.dart`）
+
+- **交付物**：自研 C++ Win32 GDI+ 分层置顶小窗 DLL `biting_lyrics.dll`（CMake `biting_lyrics` SHARED target，C++17 + GDI+ `gdiplus.lib`），纯 C ABI `__stdcall` 导出，**零新增 pub 依赖**，Dart 侧用内置 `dart:ffi` + `msvcrt.dll` 分配释放 UTF-8 参数。
+- **窗口与线程模型（安全无孤儿）**：
+  - **全部窗口操作在 Flutter 主平台线程同步执行**（与 Win32 UI 线程一致），无自建工作线程、无自建消息循环、无跨线程 FFI 回调；
+  - 窗口类名 `BiTingDesktopLyricsWindow`，样式 `WS_POPUP`，扩展样式 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（不抢焦点、不出现在 Alt+Tab/任务栏按钮）；基尺寸 `920×116` 像素（按 `fontScale` 80~160% 等比缩放，`920*scale × 116*scale`），圆角分层半透明深绿黑胶囊，绘制当前行 + 下一行。
+  - **隐藏代理 Owner（Proxy Owner）**：`owner` 不绑主窗 HWND（避免 Win32 在主窗最小化/`SW_HIDE` 进托盘时连带隐藏 owned 窗口清掉 `WS_VISIBLE`），也不留空 owner（避免置顶歌词窗成为 Z 序最前无 owner 可见窗，被 `.NET Process.MainWindowHandle` 误识别为进程主窗）。改为 DLL 内自建一个 `WS_POPUP`、0×0、类名 `Static`、带 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` 且**从不 `ShowWindow` 的隐藏辅助窗口 `proxyOwner`** 作为歌词窗 owner。
+  - `WndProc` 拦截 `WM_SYSCOMMAND` 的 `SC_MINIMIZE` / `SC_MAXIMIZE`（返回 0 不执行默认最小化，防止悬浮窗被系统缩成屏幕角落遗留小条）；拖动结束与鼠标滚轮缩放后调用 `ClampFullyIntoWorkArea` 把整个窗口完整夹取在当前显示器工作区内（滚轮以中心为锚点缩放后重新夹取右/下边缘，防超出屏幕）。
+  - 锁定态在扩展样式中置位 `WS_EX_TRANSPARENT`（`0x20`，未锁定 `exStyle=0x08080088`、锁定 `0x080800A8`）实现**真实鼠标穿透**；未锁定时支持按住正文拖动位置、滚轮缩放字号、右上角「锁定」与「关闭」小按钮。
+- **导出函数（FFI 签名）**：
+  - `uint32_t biting_lyrics_show(int64_t ownerHwnd, int64_t x, int64_t y, int32_t fontScalePercent)`：幂等创建窗口（首次创建 `proxyOwner`）并 `SW_SHOWNOACTIVATE` 显示；`fontScalePercent` 合法范围 80~160；返回 `0` 成功、非 0 失败码。`ownerHwnd` 仅兼容保留入参（C++ 内部实际使用 `proxyOwner` 并注释说明原因）。
+  - `void biting_lyrics_update(const char* currentLine, const char* nextLine, int32_t hasLyric)`：更新 UTF-8 当前行/下一行文本与是否有歌词标记并重绘。
+  - `void biting_lyrics_set_locked(int32_t locked)`：设置锁定（鼠标穿透）状态并应用扩展样式与重绘（解锁时清 hover 高亮）。
+  - `void biting_lyrics_set_visible(int32_t visible)`：`SW_SHOWNOACTIVATE` 或 `SW_HIDE` 切换可见性（不销毁窗口）。
+  - `int32_t biting_lyrics_poll_event(int64_t* outValue)`：非阻塞从 mutex 保护的事件队列弹出一个 `(code, value)`，空队列返回 `0` 且 `*outValue=0`。事件码：
+    - `1`（`kEvtCloseRequested`）：用户点了原生窗「关闭」按钮（`outValue=0`）→ Dart `setEnabled(false)` 并同步持久化 `lyrics_enabled=false`、刷新歌词面板/设置页开关 UI；
+    - `2`（`kEvtLockRequested`）：用户点了原生窗「锁定」按钮（`outValue=1`）→ Dart `setLocked(true)` 并同步持久化与 UI；
+    - `3`（`kEvtPlacementChanged`）：用户拖动窗口结束或滚轮缩放完成（`outValue` 为缩放百分比或 0）→ Dart 统一调用 `getBounds()` 读取真实窗口矩形与字号并持久化。
+  - `uint32_t biting_lyrics_get_bounds(int64_t* outX, int64_t* outY, int32_t* outScale)`：读取当前屏幕左上角 `(x, y)` 与字号百分比，返回 `1` 成功、`0` 窗口未创建。
+  - `void biting_lyrics_destroy()`：先将全局 `g_state.hwnd` 与 `g_state.proxyOwner` 置空（防 `WM_DESTROY` 重入），再依次 `DestroyWindow` 歌词窗与 `proxyOwner` 并清空事件队列（GDI+ token 进程级只启动一次不在此 Shutdown，避免局部 GDI+ 对象析构顺序问题）；幂等，App 退出时歌词窗与代理窗口全部销毁，**零孤儿窗口/进程**。
+- **持久化与解锁路径**（`shared_preferences`，JSON 键带 `flutter.` 前缀）：
+  - `biting.desktop.lyrics_enabled`（bool，默认 `false`）、`biting.desktop.lyrics_locked`（bool，默认 `false`）、`biting.desktop.lyrics_window_x` / `biting.desktop.lyrics_window_y`（int 屏幕像素）、`biting.desktop.lyrics_font_scale`（int，默认 100，80~160）。
+  - 锁定穿透态下**三条独立解锁路径**：① 设置页「锁定桌面歌词（鼠标穿透）」开关（`settings_desktop_lyrics_lock_switch`）；② 系统托盘右键「解锁桌面歌词（鼠标穿透中）」（未开启时点击会先开启再切换锁定，保证必有可见反馈）；③ 全屏播放页歌词面板右上角解锁图标（`lyric_desktop_lock_button`）。

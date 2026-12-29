@@ -3,9 +3,9 @@
 > 每次任务结束（包括中途暂停）必须更新本文件。只写最新状态，历史细节看 git commit。
 
 ## 当前状态
-- 最后更新：2026-12-27
-- 当前阶段：**阶段 6（参考稿风格 UI 高还原 + Windows 宽屏桌面适配）与「方案 A」+ 搜索焦点修复已完成，并已在本机 Windows 桌面完成阶段 4b / 5 / 6 实机补验（均通过）**。Android 侧 m1–m5 与阶段 6（含方案 A、fixA2 焦点修复）均已真机验收通过；Windows 侧 4b（`media_kit` 播放/连播/循环/切音质/切队列）、5（drift 收藏/历史落盘、断点续播、`shared_preferences` 设置持久化）、6（1280×800 宽屏侧栏/双列搜索网格/全宽播放条/双栏播放页/个人中心三渐变卡/居中详情弹窗）已补验通过。
-- Git 基线：本地分支 `main` `HEAD = 4e5a6fa`（annotated tag `m6-planA-fix`），祖先含 `ae3c7d5`（tag `m6-figma-ui`）与 `9e47704`。本地较 `origin/main`（`b8ec04e`）多 3 个 commit、2 个 tag，**均未 push**；本轮 Windows 补验未改 `lib/` 业务代码，仅在本地 `docs/PROGRESS.md` 写入验收记录（未 commit、未 push）。
+- 最后更新：2026-12-29
+- 当前阶段：**v0.1.0 已正式发布；二期 4 项按 9A → 9B → 9C → 9D 串行推进**。9A（B 站云端收藏夹/云端历史只读）已本地 commit `a71bf06`；9B（Windows SMTC 系统媒体面板）已本地 commit `ea1f197` 并完成系统级实机验收；**9C（双端行级 LRC 歌词展示 + Windows 桌面悬浮歌词）已完成开发与本机 Windows Release 实机验收（含 7 个实机缺陷先红后绿修复闭环），随本条 PROGRESS 一并本地 commit**。下一项为 **9D（账号密码/短信验证码登录，扫码仍为默认主入口）**。
+- Git 基线：本文件提交前 `main` `HEAD = ea1f197`（9B），父提交 `a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A、9B 及本次 9C 本地提交均未 push、未打新 tag**（未经用户明确确认绝不 push / 打 tag）。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
@@ -651,7 +651,99 @@
   - 干净全新解压 zip 的人工双击安装体验与远端 GitHub Actions（`windows.yml`/`release.yml`）云端编译因遵守「未经确认不 push」尚未触发执行。
   - 按约定**仅本地 commit，未 push、未打 tag**。
 
+## 阶段 9C：歌词展示（LRC）与 Windows 桌面悬浮歌词（二期第 3 项）
+
+### 9C.1 实现范围与架构（零新增 pub 依赖）
+- **双端歌词视图（Android + Windows）**：
+  - 全屏播放页顶栏新增「黑胶 / 歌词」分段胶囊（默认仍为黑胶视图）；`lyric_panel.dart` 展示来源标签（B 站 CC / 网易云曲名·歌手）、手动匹配标记与工具栏（桌面歌词开关显示器图标、锁定态锁图标、重搜按钮）。
+  - `lrc_parser.dart` 解析行级 `[mm:ss.xx]` 时间标签（不做逐字）；支持当前行居中高亮自动跟播、点击歌词行 seek 到对应时间；拖拽列表**或桌面鼠标滚轮**偏离时暂停自动跟随并显示「回到当前行」按钮，点击恢复跟播。
+  - **手动重搜弹窗**：打开预填 `LyricsRepository.cleanKeywordFromTitle(track.title, partTitle: track.partTitle)`（免打字直接点搜索）；展示当前分集真实时长；候选列表单选后写入本地记忆（`biting.lyrics.manual_matches`，仅存 `{songId, name, artist}` 于 `shared_preferences`，上限 200 条），支持「恢复自动匹配」清记忆并强制刷新。
+- **歌词数据层 `lib/src/data/lyrics/`（协议与策略细则已写入 `docs/API.md` 第 10 节）**：
+  - **B 站 CC / AI 字幕优先（仅登录态）**：经协议层 `BiliClient`（WBI 自动签名）请求 `GET https://api.bilibili.com/x/player/wbi/v2?bvid=...&cid=...`，读取 `data.subtitle.subtitles[]`（2026-12-29 实测游客态恒空，故仅在 `authState` 已登录时请求）；按「人工中文 > 其它人工 > AI 中文 > 其它 AI」排序最多试前 2 轨；`subtitle_url` 补 `https:` 并限 `hdslb.com` / `bilibili.com` 白名单子域、用不带 B 站 Cookie 的独立 dio 拉 BCC JSON `body[]`，有效行 ≥ 3 行才采用；`auth_key` 只存内存会话缓存不落盘。
+  - **网易云公开 LRC 兜底**：独立 dio（剥 Cookie 头、桌面 Chrome UA、`Referer: https://music.163.com/`）调 `POST /api/cloudsearch/pc` 与 `GET /api/song/lyric?id=...` 只取 `lrc.lyric`；全局串行节流 ≥ 450ms、connect/receive 超时各 6s；`songCount=0` 时 `result.songs` 缺省属**真实真空结果**绝不重试；网络/业务异常在仓库层最多重试 1 次（退避 350ms 在节流链外执行，重试请求带 `Connection: close` 避半开 keep-alive 连接）。
+  - **时长容差与关键词策略**：用引擎真实当前分集 `duration`（不用多 P 整稿 `durationSec` 兜底）与候选 `duration` 比，容差 30000ms；容差内最多试前 3 个候选；超容差返回 `ranked.take(8)` 候选态不盲目错配；多关键词降级（清洗标题 → 短关键词）；`LyricBundle` 成功结果写内存 `_sessionCache`（`bvid:cid`），空结果/候选态不写缓存。
+- **Windows 桌面悬浮歌词（自研 Win32 原生 DLL，零自建线程/消息循环）**：
+  - `windows/biting_lyrics/biting_lyrics.cpp`（CMake target `biting_lyrics`，链接 GDI+）+ 纯 `dart:ffi` 桥（`native_desktop_lyrics_bridge.dart`，仅用内置 `dart:ffi` + `msvcrt.dll` 分配释放 UTF-8 缓冲）+ `DesktopLyricsController` 状态同步（`DesktopLyricsBridge` 抽象 + Noop 保证 Android 与 `FLUTTER_TEST=true` 下绝不加载原生 DLL）。
+  - 窗口为 `WS_POPUP` + `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` 置顶圆角半透明胶囊，绘制当前行与下一行，全部 Win32 操作在 Flutter 主平台线程执行，上行事件（1 关闭 / 2 锁定 / 3 拖动或滚轮缩放结束）由 Dart `Timer.periodic` 轮询拉取，绝不在非 Dart 线程跑 FFI 回调。
+  - 未锁定支持拖动位置、滚轮缩放字号 80%~160%、原生右上角「锁定」「关闭」按钮；锁定置 `WS_EX_TRANSPARENT` 真实鼠标穿透，三条解锁路径互不依赖（设置页锁开关、托盘右键「解锁桌面歌词（鼠标穿透中）」、歌词面板锁图标）。
+  - 持久化键（`shared_preferences`）：`biting.desktop.lyrics_enabled`、`lyrics_locked`、`lyrics_window_x`、`lyrics_window_y`、`lyrics_font_scale`。
+- **桌面壳、托盘、设置页与打包**：
+  - 托盘右键在「下一首」与「退出 BiTing」之间插入「开启/关闭桌面歌词」与「锁定桌面歌词/解锁桌面歌词（鼠标穿透中）」动态文案菜单项（未开启时点锁定项先开启再切换锁定，保证必有可见反馈）；原生窗「关闭」按钮回传 code 1 后同步回写 `lyrics_enabled=false` 并实时刷新主窗歌词页与设置页开关状态。
+  - 设置页「桌面行为（Windows）」卡片新增「桌面悬浮歌词」与「锁定桌面歌词（鼠标穿透）」两个开关（默认开/关分别为 false / false，均持久化并在重启后恢复位置与字号）。
+  - 生命周期：`DesktopShellService` 把 `LyricsController` 注入桌面壳，启动恢复桌面歌词开关/锁定/位置；`dispose` 与 `_cleanupResourcesBeforeExit()` 幂等释放歌词控制器与原生桥，`biting_lyrics_destroy` 先置空全局句柄再 `DestroyWindow` 销毁歌词窗与隐藏代理 owner。
+  - 构建与 CI：`windows/CMakeLists.txt` 引入 `biting_lyrics`；`release.yml`（必需文件列表与打包）、`windows.yml`、`tool/release_tool.py verify_win_zip_entries` 均已加入 `biting_lyrics.dll` 非空强校验；包内说明 `tool/windows_package_note.txt`（CI 拷为 zip 内 `README.txt`）已含完整 9B/9C 使用说明。9C 离线 fixture：`netease_cloudsearch_online.json`、`netease_lyric_online.json`。
+
+### 9C.2 Windows Release 实机验收抓出并修复的 7 个真实缺陷（全部先红后绿 + 重编实机闭环）
+> 本阶段严格遵守「实机发现 → 根因定位与最小复现 → 先写失败测试复现红 → 最小修复转绿 → 重编 Release 实机客观证据复验」流程，全部在真实 Windows 桌面环境跑通：
+
+1. **整稿时长 11732s 污染 TAKE 版歌词匹配与弹窗时长误显**：
+   - 根因：多 P/合集稿件 `TrackRef.durationSec` 是整稿总时长（实测 11732s = `195:32`），起播分集真实时长约 248546ms（`4:08`）；歌词匹配与重搜弹窗在引擎真实时长未接入或兜底时误用整稿 `durationSec` 比对候选，导致 `夜に駆ける` TAKE 版版本匹配受干扰、弹窗顶部误显 `195:32`。
+   - 修复：歌词链路统一以播放器真实 `s.duration` 为当前曲目时长（未就绪时不用整稿时长硬卡容差），弹窗时长同步显示真实分集时长。实机 `夜に駆ける` 自动命中 `夜に駆ける - From THE FIRST TAKE · YOASOBI`、重搜弹窗显示 `4:08`。
+2. **手动重搜单次网络异常被吞成「暂无搜索结果」+ 弹窗需手打关键词**：
+   - 根因：手动重搜原先以 `throwOnError: false` 单次请求、异常被吞成空列表，UI 只能显示「暂无搜索结果」，无法区分网络故障与真实无结果；弹窗关键词也未做标题清洗预填。
+   - 修复：弹窗预填清洗后关键词 `夜に駆ける - From THE FIRST TAKE - YOASOBI`；`searchManually` 以 `throwOnError: true` 委托仓库层（重试收敛在仓库层，controller 单次调用不嵌套重试），异常时映射 `searchError` 显示网络异常文案，真实空结果才显示无结果。实机截图 `36`/`37` 确认预填词与候选列表正常。
+3. **桌面悬浮歌词因 owner 绑主窗，在主窗最小化/点 X 进托盘时被系统连带隐藏**：
+   - 根因：Win32 对 `WS_POPUP` owned 窗口有系统级联动——owner（主窗）最小化或 `SW_HIDE` 时，系统自动隐藏所有 owned 窗口（清 `WS_VISIBLE`）。若改为完全无 owner 的置顶 `WS_POPUP`，它会成为 Z 序最前的无 owner 可见窗，被 `.NET Process.MainWindowHandle` 误识别成进程主窗（后续 `window_manager`/`Get-RunnerMainHwnd` 抓错窗口）。
+   - 修复（**隐藏代理 Owner**）：`biting_lyrics.cpp` 用 DLL 自建的 0×0、`WS_POPUP`、类名 `Static`、扩展样式 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`、从不 `ShowWindow` 的隐藏辅助窗口 `proxyOwner` 作为歌词窗 owner；同时 `WndProc` 拦截 `WM_SYSCOMMAND` 的 `SC_MINIMIZE`/`SC_MAXIMIZE` 返回 0 防悬浮窗被系统最小化成屏幕角落遗留小条；`biting_lyrics_destroy` 先清空全局句柄再分别 `DestroyWindow(g_state.hwnd)` 与 `DestroyWindow(g_state.proxyOwner)`。实机用**真实物理鼠标点 X** 验证：`mainVis=False`（主窗进托盘）时 `lyricVis=True`（悬浮歌词在桌面显示），间隔 5s 截取的悬浮窗区域图 MD5 不同（歌词持续跟播刷新）；随后走不可取消退出后原歌词 HWND `2950930` 与 Proxy Owner HWND `2557688` 的 `IsWindow` 均为 `False`、`Get-Process biting` 数量为 `0`，零残留。
+4. **滚轮缩放与启动恢复时窗口右缘超出屏幕工作区**：
+   - 根因：悬浮窗基尺寸 `920×116`，110% 缩放后宽 `1012px`，贴屏幕右缘或从持久化恢复旧坐标时未按新尺寸夹取，右/下边缘伸出屏幕外。
+   - 修复：实现 `ClampFullyIntoWorkArea`（基于窗口所在显示器 `MonitorFromWindow` + `GetMonitorInfo` 的 `rcWork`），在 `biting_lyrics_show` 启动恢复位置与每次滚轮缩放（以窗口中心为锚点计算新左上角）后统一执行工作区完整夹取。实机验证缩放与重启恢复后窗口完整落在工作区内。
+5. **桌面歌词面板用鼠标滚轮滚动不触发暂停自动跟随，也不出「回到当前行」按钮**：
+   - 根因：`lyric_panel.dart` 原先只监听 `ScrollStartNotification && notification.dragDetails != null`（只覆盖按住拖拽），桌面鼠标滚轮产生的是 `PointerScrollEvent`，不会触发拖拽分支。
+   - 修复：抽幂等 `_pauseAutoFollow()`（未在自动跟随态或已 `unmounted` 时直接返回），列表外层包 `Listener(onPointerSignal: (event) { if (event is PointerScrollEvent) _pauseAutoFollow(); })` 与原拖拽通知并存。
+   - 先红后绿测试：新增 widget 测试「鼠标滚轮滚动歌词也暂停自动跟随并显示回到当前行，点击后恢复跟随」（`TestPointer` `PointerDeviceKind.mouse` 发送滚轮事件，断言按钮出现、跨句 seek 120s 后 `ScrollController.position.pixels` 不被程序拽回、点按钮后回中）。
+   - 实机验证：歌词列表滚轮上滚回顶部后，右下角出现「回到当前行」胶囊，6 秒内播放进度 `01:00 → 01:06` 列表纹丝不动（截图 `34_wheel_scrolled.png`、`34b_wheel_after_6s.png`）；点击按钮后列表回中当前行 `抱きしめた温もりで溶かすから` 且按钮消失（截图 `35_back_to_current_restored.png`）。
+6. **重搜弹窗网络异常时上方「网络异常」、中央却写死「暂无搜索结果」自相矛盾**：
+   - 根因：`_LyricSearchSheet` 列表区 `s.searchResults.isEmpty` 分支恒渲染写死的 `'暂无搜索结果'`。
+   - 修复：中央文本改为 `s.searchError.isNotEmpty ? s.searchError : '暂无搜索结果（可修改关键词后重试）'`，异常态颜色用 `AppTokens.coralRed`、正常空态用 `AppTokens.textMuted`（无硬编码色值）。测试改为断言异常时 `find.text('暂无搜索结果')` `findsNothing`（先红后绿通过）。
+7. **网易云冷连接偶发 6s 超时无重试保护，导致「恢复自动匹配/自动链路」偶发误报「未找到匹配歌词」**：
+   - 根因与最小复现（独立纯 Dart `dart run` 探针直连 `https://music.163.com/api/cloudsearch/pc`）：同一关键词 `夜に駆ける - From THE FIRST TAKE - YOASOBI`，**第 0 次冷连接请求 6163ms `receive timeout`**，紧接着第 1~4 次请求 **125~188ms** 返回 `status=200 code=200 songCount=23 songsLen=8`。原 `resolveLyrics` 自动链路 `searchCandidates` 默认 `throwOnError: false` 把单次超时吞成 `[]`，手动恢复自动/自动匹配落入「未找到匹配歌词」（而 `empty` 结果本就不写 `_sessionCache`，排除了缓存污染假设；手动选择第 2 条普通版 `夜に駆ける` `songId=1409311773` 后 `manual_matches` 写入与副标题切换已先实测正确）。
+   - 修复（重试收敛在仓库层）：`lyrics_repository.dart` 的 `searchCandidates` 改为最多 2 次尝试循环，调用私有 `_searchOnce(..., forceNewConnection: attempt > 0)`；首次异常在节流队列 `_scheduleNetease` **外**退避 `searchRetryDelay`（构造器参数，默认 350ms，不阻塞其它排队任务）再试第 2 次，`forceNewConnection: true` 时 `Options.headers` 加 `'Connection': 'close'` 避开半开连接池；`rawSongs == null`（`songCount=0` 真空结果）在 `_searchOnce` 正常返回 `[]` **绝不重试**；2 次均失败按 `throwOnError` 抛 `LyricsSearchException` 或返回 `[]`。`lyrics_providers.dart` 的 `searchManually` 同步去掉外层 `for` 重试循环，防 2×2=4 次放大。
+   - 先红后绿测试：新增 3 个 `FakeHttpClientAdapter` 用例——①首次 `receiveTimeout` 后第 2 次成功且第 1 次不带 `Connection: close`、第 2 次带 `close`；②重试后拿到 `songCount=0` 返回空列表不抛异常且总请求恰为 2 次；③首次真空结果总请求恰为 1 次不重试。另有 controller 测试验证 `fakeRepo.searchCalls == 1`（不嵌套重试）与成功/异常/真空三态文案映射。
+   - 实机验证：重编 Release 后全新冷启动 App 起播 `夜に駆ける`，自动命中 `夜に駆ける - From THE FIRST TAKE · YOASOBI`（截图 `43_cold_auto_lyrics.png`），歌词居中高亮、跟播正常。
+
+### 9C.3 质量门禁与 Windows 实机验收结果（全部真实执行）
+
+- **离线全量自检与线上冒烟（最终代码实测输出）**：
+  - `dart format lib test tool` → `Formatted 116 files (0 changed) in 0.69 seconds.`
+  - `flutter analyze lib test tool` → `No issues found! (ran in 2.7s)`（0 issue）
+  - `flutter test` → `00:10 +213: All tests passed!`（**213/213 全部通过**；较 9B 的 176 项净增 37 项，覆盖 LRC/BCC 解析、CC 优先级与 host 白名单、网易云解析/时长容差/关键词降级/会话缓存边界/手动记忆/重试干净连接与真空不重试、LyricPanel 渲染/点击 seek/滚轮暂停跟随/弹窗时长与三态文案/重试单次委托、桌面歌词控制器三解锁/开关持久化/原生事件回写/销毁、桌面壳集成与打包门禁）
+  - `dart run tool/smoke_lyrics.dart` → **6/6 PASS，`LYRICS_SMOKE_ALL_PASSED`**：
+    1. 噪声括号清洗保留歌名与歌手 `got="YOASOBI - 夜に駆ける"`；
+    2. 时长优选精准命中 TAKE 版 `夜に駆ける - From THE FIRST TAKE · YOASOBI`（`lines=59`）；
+    3. 普通版带噪声标题自动匹配 `夜に駆ける · YOASOBI`（`lines=60`）；
+    4. 目标时长严重不符进入候选待确认不盲配（`candidates=8`，提示版本差距大）；
+    5. 手动选择候选后本曲后续直接命中记忆版本；
+    6. 网易云歌词请求全程未携带 Cookie 头（`cookieLeak=false`）。
+- **Windows Release 构建与最终本地验收 zip 门禁**：
+  - `flutter build windows --release` 构建成功（最新 AOT 产物 `build/windows/x64/runner/Release/data/app.so`，8,602,584 B，`biting_lyrics.dll` 与 `biting_smtc.dll` 均在 Release 根目录）。
+  - 本地里程碑验收包：`dist/BiTing-0.1.0-m9c-lyrics-windows-x64.zip`（仅本地实机验收用，**未打 tag、未创建 GitHub Release**）；打包前已将最新 `tool/windows_package_note.txt` 拷为 Release 下 `README.txt`（与 CI 步骤一致），用与 CI 相同的 `ZipFile.CreateFromDirectory(..., CompressionLevel.Optimal, $false)` 平铺压缩。
+  - `python tool/release_tool.py verify-win-zip dist/BiTing-0.1.0-m9c-lyrics-windows-x64.zip` → `WIN_ZIP_CHECK_OK`：
+    - 字节数：`22,558,439`；MD5：`4235a6f1e5cbd8c396ed78aed4c8525b`；SHA-256：`b7091b1cf6e12b6ade0746ca667249ff44a24fc2b629158e3a27727b59aab726`；
+    - 额外用 Python `zipfile` 读回 zip 内 `README.txt` 与磁盘 `tool/windows_package_note.txt` 做字节比对：`README_MATCH_NOTE=True`（8243 字节），确认包内说明非旧缓存，且 `biting_lyrics.dll`、`biting_smtc.dll` 均在包内。
+- **本机 Windows Release 实机逐项验收结果（真实鼠标/滚轮 + Win32 句柄样式/prefs/外部 SMTC 探针 + 截图像素核验）**：
+  - **自动匹配与正常跟播**：游客态起播 `夜に駆ける - From THE FIRST TAKE - YOASOBI`（`BV19Dq6BcEwW`、cid `34869019050`），SMTC 外部探针实测 `STATUS=4`、`EndMs=248546`（真实分集 4:08），歌词面板来源为网易云 TAKE 版并居中高亮推进，点击歌词行可 seek、自然播放跨句正常；乱码无歌名稿件 `Video_1793868048939_667第2版` 不乱配其它歌曲（诚实提示未找到）。截图 `33`、`43` 及最终健康现场 `52_final_clean_stage.png`（停在 TAKE 版歌词 Tab `02:35 / 04:08` 居中高亮，悬浮歌词同步显示）。
+  - **手动重搜、选候选与恢复自动**：弹窗预填词与真实时长 `4:08` 正常（`36`/`37`）；手动选第 2 条普通版 `夜に駆ける`（`songId=1409311773`）后 `manual_matches` 正确写入且面板副标题变 `夜に駆ける · YOASOBI`（`38`）；「恢复自动匹配」清空 `manual_matches` 并重新自动命中（`43`）。
+  - **滚轮暂停跟随与回到当前行**：滚轮上滚后 6s 播放 `01:00→01:06` 列表不动、「回到当前行」按钮出现，点击后恢复居中（`34`/`34b`/`35`）。
+  - **桌面悬浮歌词开关、锁定穿透与多路解锁**：
+    - 原生「锁定」按钮：点击后 `exStyle` 由 `0x08080088` 变 `0x080800A8`（`WS_EX_TRANSPARENT` 置位），prefs `lyrics_locked=True`；`WindowFromPoint(770, 944)` 返回下层窗口 HWND `65942` 而非歌词窗，证明真实鼠标穿透（注：锁定态下点悬浮窗本身任何位置都会穿透到下层的，这是设计行为）。
+    - 解锁路径 1（歌词面板锁图标 `lyric_desktop_lock_button`）：点击后 `exStyle` 回 `0x08080088`、prefs `False`、主窗锁图标变回开锁态。
+    - 解锁路径 2（设置页 `settings_desktop_lyrics_lock_switch`）：开启锁开关 → `exStyle=0x080800A8`、prefs `True`；关闭 → `0x08080088`、prefs `False`。
+    - 设置页桌面悬浮歌词开关（`settings_desktop_lyrics_switch`）：关闭后悬浮窗 `vis=False`、prefs `lyrics_enabled=False`；开启后 `vis=True`、prefs `True`。
+    - 原生「关闭」按钮（未锁定态点击）：`SW_HIDE` 后 `IsWindow=True`（句柄保留复用）但 `vis=False`、prefs `lyrics_enabled=False`，主窗歌词页显示器图标实时变灰、锁图标隐藏、重搜按钮左移（截图 `45_native_closed_ui_sync.png`）；再点歌词面板显示器图标恢复 `vis=True`、prefs `True`。
+  - **重启恢复**：持久化 `enabled=True, locked=False, x=550, y=880, scale=110` 后冷启动 App，悬浮歌词自动恢复显示，实测 `rect=(550,880)-(1562,1007)`（`1012x127`）、`exStyle=0x08080088`，位置、尺寸与字号精确还原。
+  - **托盘与退出清理（区分 PostMessage 与真实鼠标点击）**：
+    - **真实物理鼠标点右上角 X**：`close_to_tray=true` 下进程存活（`procAlive=True`）、主窗隐藏进托盘（`mainVis=False`）、桌面悬浮歌词继续可见（`lyricVis=True`）且间隔 5s 截图内容 MD5 不同（持续跟播刷新，截图 `49a`/`49b`）。
+    - **不可取消退出路径**：向主窗 `PostMessage(WM_CLOSE)` 被 `window_manager` 判定为 `isCancelable == false`（按设计不截留、直接执行 `_cleanupResourcesBeforeExit()` 放行退出，保证系统关机不卡死）。实测退出后 `Get-Process biting` 数量为 `0`，原歌词窗与 Proxy Owner 窗口 `IsWindow=False`，零孤儿进程、零孤儿窗口。
+- **未执行 / 待用户亲手确认项（按验收诚信铁律如实标注，严禁写成已通过）**：
+  1. **登录态 B 站 CC / AI 字幕线上实机未执行**：本阶段 Windows 实机验收全程处于**游客模式**（未登录），游客态 `x/player/wbi/v2` `subtitles` 实测为空、网易云兜底已充分实测；B 站 CC 拉取、轨道优先级与 BCC 解析已有离线单测，但**扫码登录后真实账号下 CC/AI 字幕的真实下发、`auth_key` 拉取与优先级命中尚未线上实机验证**，待用户扫码登录后亲手验收（9D 登录功能完成后一并验证更方便）。
+  2. **托盘右键「开启/关闭桌面歌词」「锁定/解锁桌面歌词」菜单项物理鼠标点击未自动执行**：本机为 Win11 定制 XAML 任务栏（`TrayNotifyWnd` 下无经典 `ToolbarWindow32`），自动化物理点菜单不可靠。相关菜单动态文案、开关状态同步与单测已覆盖，且设置页/歌词面板两条解锁路径已实机点验通过，**托盘菜单这两项物理点击留用户亲手右键确认**。
+  3. **Android 端 APK 本轮未出包安装验收**：歌词面板与数据层跨端共用、有离线单测与 widget 测试，但二期 9C 的 Android APK 尚未在实体手机上安装实测（桌面悬浮歌词本身仅 Windows）；建议待 9D 完成后按用户节奏统一出正式签名 Android 包验收。
+  4. 远端 GitHub Actions（`build.yml` / `windows.yml`）因遵守「未经确认不 push」尚未触发运行；本地 zip 未做第三方干净目录人工双击全流程（本地直接跑的是同目录 Release 构建产物并做全量实机点验）。
+  5. 按约定**仅本地 commit，未 push、未打 tag**。
+
 ## 变更日志
+- 2026-12-29：**阶段 9C（歌词展示 LRC 与 Windows 桌面悬浮歌词）开发完成、Windows Release 实机验收通过并本地提交**：零新增 pub 依赖。登录态优先经 `BiliClient` 拉 `x/player/wbi/v2` 字幕（人工中文/人工/AI 中文/AI 优先级、白名单子域与有效行护栏）+ 网易云公开 LRC 兜底（独立 dio 零 Cookie、≥450ms 串行节流、6s 超时、`songCount=0` 真空不重试、异常退避 350ms 带 `Connection: close` 重试 1 次收敛在仓库层）；当前分集真实时长 30s 容差防错配、超容差列候选不盲配、手动重搜预填与本地 200 条记忆、点击歌词 seek、拖拽或鼠标滚轮暂停跟随与「回到当前行」；Windows 自研 `biting_lyrics.dll`（Win32 GDI+ 置顶分层胶囊，隐藏代理 owner `proxyOwner` 隔离主窗最小化/托盘隐藏且不被 `.NET MainWindowHandle` 误判、Proxy Owner 随退出销毁、`WM_SYSCOMMAND` 防缩成小条、工作区完整夹取、`WS_EX_TRANSPARENT` 真实穿透与三入口解锁、原生关闭回写开关 UI）；托盘与设置页开关同步持久化，CMake/CI/zip 门禁/包内说明/`README`/`API.md` 第 10 节/`PRD.md` 同步。实机抓出并先红后绿闭环修复 7 个真实缺陷；`dart format` 0 changed、`flutter analyze lib test tool` 0 issue、`flutter test` 213/213 全绿、`dart run tool/smoke_lyrics.dart` 6/6 PASS（`LYRICS_SMOKE_ALL_PASSED`）；最终本地验收 zip `dist/BiTing-0.1.0-m9c-lyrics-windows-x64.zip` 经 `verify-win-zip` 通过（MD5 `4235a6f1e5cbd8c396ed78aed4c8525b`）且内置 README 与最新说明逐字节一致。登录态 B 站 CC 线上实机、托盘歌词菜单物理点击与二期 Android APK 装机如实留待用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9B（Windows 系统媒体面板 SMTC）开发完成、系统级实机验收通过并本地提交**：自研 `biting_smtc.dll`（C++/WinRT STA 工作线程 + 队列 + 事件泵，`ISystemMediaTransportControlsInterop` 绑定 HWND）+ 纯 `dart:ffi` 桥（零新增 pub 依赖）；`SmtcController` 节流推送、封面经 `SmtcCoverCache` 预下载本地流上屏、真实分集时长修正与元数据/时间线解耦（实机修复进度清零与整稿时长污染 2 个真问题）；仅 `initResult(0)` 后接管物理媒体键并与 App 热键互斥防双跳（保留 `Ctrl+Alt` 备用键），设置页新增 SMTC 开关（默认开、持久化）；CMake/CI/zip 校验/README/`API.md` 同步。`analyze` 0 issue、`test` 176/176 全绿、Windows release 构建与 zip 门禁通过，外部 WinRT 探针实测封面流可读、SMTC play/pause/next/previous/seek 与物理媒体键单次控制、设置页开关关闭会话与热键回退恢复、点 X 进托盘续播及退出后进程/SMTC 会话清零全部通过。托盘右键「退出 BiTing」菜单物理点击留用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9A（云端收藏夹与云端播放历史只读展示）开发完成并本地提交**：资料库扩为 3 Tab（新增「云端」，懒加载），含未登录引导卡、云端收藏夹列表/二级详情分页/可播条目队列播放、非视频条目原样展示与 UI 提示、云端历史 `cursor` 游标分页去重与 `progress` 断点续播；`AGENTS.md` / `PRD.md` / `API.md` 已同步授权范围与接口实测记录；新增 4 份 fixture（含 1 份 2026-12-29 真线上响应 `cloud_fav_resource_online.json`）与 11 项单测/widget 测试。`analyze` 0 issue、`test` 162/162 全绿、Windows release 构建成功并实窗截图核验游客态 UI；匿名线上只读冒烟通过（公开收藏夹列表/夹内资源 `code=0`、匿名历史 `-101`）。账号登录态下私密收藏夹/云端历史翻页与续播待用户扫码实机验收。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 8（发布收口）正式完成并发布 `v0.1.0`（本条由纯 `docs:` commit 补记，仅改 `docs/PROGRESS.md` 与 `README.md`，不改动出包代码与 tag）**：出包提交 `709d67218fdbd530aae13ba37b84615caecece23`（前置阶段 8 主体提交 `cacef18` + `apksigner` 37.x `V2 Signer` 输出格式兼容修复）；日常 `CI`（`52523614332`）、`Build Windows`（`52523614255`）、`Release` 手动试跑（`52523618820`，`publish` 按预期跳过）与正式 tag 推送触发的 `Release`（`52525717612`）全部 `success`。正式发布页 <https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0> 已上线，4 个正式附件（arm64 APK、universal APK、Windows zip、`SHA256SUMS.txt`）已从线上实际下载复核字节数、MD5、SHA-256 与 `SHA256SUMS.txt`/正文哈希表完全一致，两个 APK 独立解析证书指纹均为 `bc17aba4...`。待用户在实体手机上做正式包覆盖装机数据保留确认与密钥离线备份。
@@ -678,5 +770,5 @@
 - 2026-12-27：用户反馈 Windows 端暂时无法验证，拍板先推进阶段 5（4b Windows 实机验收挂起待后续一次补验）。完成阶段 5 本地收藏/历史（drift）与默认音质/循环设置持久化（shared_preferences）、断点续播 `initialPosition` 接口与历史节流记录器、资料库/设置页及收藏/历史/设置入口；新增 22 项测试，全量 110/110 通过、analyze 0 issue、联网冒烟 ALL_PASSED。
 
 ## 项目发布状态与后续可选验收（v0.1.0 已正式发布）
-- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地 commit `a71bf06`）→ 9B（Windows SMTC，已完成系统级实机验收并本地 commit）→ 9C（LRC 与 Windows 桌面歌词，下一项）→ 9D（密码/短信登录）** 顺序推进，每阶段仅本地 commit、未经确认绝不 push、不打 tag。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
+- **当前阶段**：阶段 1~8 全部完成，`v0.1.0` 已通过 `release.yml` 自动发布至 GitHub Releases（tag 指向 `709d672`）。二期 4 项（用户 2026-12-29 拍板）按 **9A（云端只读，已本地 commit `a71bf06`）→ 9B（Windows SMTC，已完成系统级实机验收并本地 commit `ea1f197`）→ 9C（LRC 与 Windows 桌面悬浮歌词，已完成开发与本机 Windows 实机验收并随本条记录本地 commit）→ 9D（密码/短信登录，下一项）** 顺序推进，每阶段仅本地 commit、未经确认绝不 push、不打 tag。后续发新版本按 `README.md`「发布新版本的标准步骤」升版本号、同步 `AppInfo` 后打 `v*` tag 即可。
 - **发布后用户亲手确认项（可选/非阻塞开发）**：① 在实体手机上用 Release 页的 `BiTing-0.1.0-android-arm64.apk`（或本地预打同证书包）直接覆盖安装（无需卸载），确认登录 Cookie、本地收藏与播放历史完整保留；② 在 Windows 完整解压正式 zip 运行 `biting.exe`，在设置页「关于」核对版本 `0.1.0 (1)`；③ 将 `E:\DevTools\biting-signing\biting-release.jks` 与 `KEYSTORE_INFO.txt`（密码）备份到 U 盘/移动硬盘等离线介质妥善保存（**后续所有版本必须沿用此密钥签名，丢失将无法覆盖升级**）。

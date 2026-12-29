@@ -98,10 +98,18 @@ abstract interface class DesktopTrayGateway {
     required void Function() onTogglePlay,
     required void Function() onNext,
     required void Function() onQuit,
+    void Function()? onToggleLyrics,
+    void Function()? onToggleLyricsLock,
   });
 
   /// 更新右键菜单第二项文案（播放中显示「暂停」，其余显示「播放」）。
   void setPlayPauseLabel(String label);
+
+  /// 更新桌面歌词菜单项文案（开启/关闭、锁定/解锁穿透，保障穿透态可一键解锁）。
+  void setLyricsMenuLabels({
+    required String toggleLabel,
+    required String lockLabel,
+  });
 
   void setTooltip(String tooltip);
 

@@ -7,6 +7,9 @@ import '../player/playback_providers.dart';
 import 'desktop_shell_service.dart';
 import 'desktop_shell_storage.dart';
 import 'desktop_startup.dart';
+import 'lyrics/desktop_lyrics_controller.dart';
+import 'lyrics/desktop_lyrics_bridge.dart';
+import 'lyrics/native_desktop_lyrics_bridge.dart';
 import 'native_desktop_gateways.dart';
 import 'smtc/native_smtc_bridge.dart';
 import 'smtc/smtc_bridge.dart';
@@ -40,6 +43,14 @@ final desktopShellServiceProvider = Provider<DesktopShellService?>((ref) {
     coverFileLoader: (url) => SmtcCoverCache.instance.load(url),
   );
 
+  final lyricsBridge =
+      NativeDesktopLyricsBridge.tryOpen() ?? const NoopDesktopLyricsBridge();
+  final lyricsController = DesktopLyricsController(
+    playback: playback,
+    bridge: lyricsBridge,
+    hwndProvider: () => windowGateway.nativeHwndOrNull,
+  );
+
   final service = DesktopShellService(
     windowGateway: windowGateway,
     trayGateway: NativeDesktopTrayGateway(),
@@ -47,8 +58,10 @@ final desktopShellServiceProvider = Provider<DesktopShellService?>((ref) {
     playback: playback,
     storage: ref.watch(desktopShellStorageProvider),
     smtcController: smtcController,
+    lyricsController: lyricsController,
   );
   ref.onDispose(() {
+    lyricsController.dispose();
     smtcController.dispose();
     unawaited(service.dispose());
   });
@@ -126,6 +139,28 @@ class DesktopBehaviorPrefsController extends Notifier<DesktopShellPrefs> {
       await service.setSmtcEnabled(value);
     } else {
       await ref.read(desktopShellStorageProvider).saveSmtcEnabled(value);
+    }
+  }
+
+  Future<void> setLyricsEnabled(bool value) async {
+    final service = ref.read(desktopShellServiceProvider);
+    if (service != null) {
+      await service.setLyricsEnabled(value);
+      // 若原生窗口创建失败被 service 回滚为 false，UI 状态与 service.prefs 保持一致。
+      state = service.prefs;
+    } else {
+      state = state.copyWith(lyricsEnabled: value);
+      await ref.read(desktopShellStorageProvider).saveLyricsEnabled(value);
+    }
+  }
+
+  Future<void> setLyricsLocked(bool value) async {
+    final service = ref.read(desktopShellServiceProvider);
+    state = state.copyWith(lyricsLocked: value);
+    if (service != null) {
+      await service.setLyricsLocked(value);
+    } else {
+      await ref.read(desktopShellStorageProvider).saveLyricsLocked(value);
     }
   }
 }

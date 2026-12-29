@@ -55,6 +55,9 @@ add_subdirectory("runner")
 # 阶段 9B：自研 Windows SMTC 系统媒体面板桥接 DLL（C++/WinRT）。
 add_subdirectory("biting_smtc")
 
+# 二期 9C：自研 Windows 桌面悬浮歌词原生窗口 DLL（Win32 + GDI+，零新增插件）。
+add_subdirectory("biting_lyrics")
+
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
@@ -80,6 +83,10 @@ install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
 
 # 自研 SMTC DLL 安装到 biting.exe 同级目录，供 dart:ffi 直接加载。
 install(TARGETS biting_smtc RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+# 自研桌面悬浮歌词 DLL 同样安装到 biting.exe 同级目录。
+install(TARGETS biting_lyrics RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

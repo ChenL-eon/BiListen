@@ -4,6 +4,7 @@ import '../player/playback_service.dart';
 import 'desktop_gateways.dart';
 import 'desktop_models.dart';
 import 'desktop_shell_storage.dart';
+import 'lyrics/desktop_lyrics_controller.dart';
 import 'smtc/smtc_controller.dart';
 
 /// Windows 桌面壳核心协调器（纯 Dart 策略，不直接 import 原生插件或 FFI）。
@@ -25,8 +26,16 @@ class DesktopShellService {
     this.debounceDuration = const Duration(milliseconds: 500),
     this.quitFallbackDelay = const Duration(seconds: 3),
     this.smtcController,
+    this.lyricsController,
   }) : storage = storage ?? DesktopShellStorage() {
     smtcController?.onSmtcActiveChanged = _handleSmtcActiveChanged;
+    lyricsController?.onNativeToggleRequested = (enabled, locked) {
+      unawaited(setLyricsEnabled(enabled));
+      if (enabled) unawaited(setLyricsLocked(locked));
+    };
+    lyricsController?.onPlacementChanged = (x, y, fontScale) {
+      unawaited(this.storage.saveLyricsPlacement(x, y, fontScale));
+    };
   }
 
   final DesktopWindowGateway windowGateway;
@@ -43,6 +52,9 @@ class DesktopShellService {
 
   /// 阶段 9B：SMTC 协调器（可选注入；未注入时保持纯物理媒体键 + Ctrl+Alt 模式，原行为不变）。
   final SmtcController? smtcController;
+
+  /// 二期 9C：Windows 桌面悬浮歌词控制器（可选注入；未注入时桌面歌词开关安全 no-op）。
+  final DesktopLyricsController? lyricsController;
 
   final StreamController<DesktopShellPrefs> _prefsController =
       StreamController<DesktopShellPrefs>.broadcast(sync: true);
@@ -113,6 +125,26 @@ class DesktopShellService {
       // SMTC 启动异常不影响桌面壳与热键运行。
     }
 
+    // 二期 9C：按持久化开关恢复桌面悬浮歌词（默认关闭；开启且上次锁定时会恢复穿透态，
+    // 用户可随时从设置页、播放页或托盘右键菜单解锁）。
+    try {
+      lyricsController?.initialize(
+        initialEnabled: _prefs.lyricsEnabled,
+        initialLocked: _prefs.lyricsLocked,
+        x: storage.lyricsX,
+        y: storage.lyricsY,
+        fontScale: storage.lyricsFontScale,
+      );
+      if (_prefs.lyricsEnabled &&
+          lyricsController != null &&
+          !lyricsController!.enabled) {
+        _prefs = _prefs.copyWith(lyricsEnabled: false);
+      }
+    } on Object {
+      // 桌面歌词恢复失败不影响桌面壳其它功能。
+    }
+    _refreshTrayLyricsLabels();
+
     // 上次退出为最大化时：等首帧渲染并 Show() 完成后再执行最大化，避免窗口未显示时黑闪。
     if (startMaximized) {
       _maximizeStartTimer = Timer(initialMaximizeDelay, () {
@@ -132,13 +164,46 @@ class DesktopShellService {
         onQuit: () {
           unawaited(quitApplication());
         },
+        onToggleLyrics: () {
+          unawaited(setLyricsEnabled(!_prefs.lyricsEnabled));
+        },
+        onToggleLyricsLock: () {
+          unawaited(toggleLyricsLockFromTray());
+        },
       );
-      if (ok) trayGateway.setTooltip('BiTing');
+      if (ok) {
+        trayGateway.setTooltip('BiTing');
+        _refreshTrayLyricsLabels();
+      }
       return ok;
     } on Object {
       // 托盘初始化失败时窗口关闭逻辑继续按内存开关兜底运行。
       return false;
     }
+  }
+
+  void _refreshTrayLyricsLabels() {
+    if (!_trayAvailable || _disposed) return;
+    final toggleLabel = _prefs.lyricsEnabled ? '关闭桌面歌词' : '开启桌面歌词';
+    final lockLabel = _prefs.lyricsLocked ? '解锁桌面歌词（鼠标穿透中）' : '锁定桌面歌词';
+    try {
+      trayGateway.setLyricsMenuLabels(
+        toggleLabel: toggleLabel,
+        lockLabel: lockLabel,
+      );
+    } on Object {
+      // 桌面原生调用异常安全忽略。
+    }
+  }
+
+  /// 托盘点击「锁定/解锁桌面歌词」：未开启时先开启再切换锁定，保证用户点击必有可见反馈。
+  Future<void> toggleLyricsLockFromTray() async {
+    if (!_prefs.lyricsEnabled) {
+      await setLyricsEnabled(true);
+      await setLyricsLocked(true);
+      return;
+    }
+    await setLyricsLocked(!_prefs.lyricsLocked);
   }
 
   String? _lastTrayPlayLabel;
@@ -302,6 +367,37 @@ class DesktopShellService {
     await storage.saveMinimizeToTray(value);
   }
 
+  /// 开关 Windows 桌面悬浮歌词（持久化；开启失败如 DLL 缺失自动回滚开关状态）。
+  Future<void> setLyricsEnabled(bool value) async {
+    if (_disposed) return;
+    _prefs = _prefs.copyWith(lyricsEnabled: value);
+    try {
+      lyricsController?.setEnabled(value);
+    } on Object {
+      // 桌面歌词原生调用异常安全忽略。
+    }
+    if (value && lyricsController != null && !lyricsController!.enabled) {
+      _prefs = _prefs.copyWith(lyricsEnabled: false);
+    }
+    if (!_prefsController.isClosed) _prefsController.add(_prefs);
+    _refreshTrayLyricsLabels();
+    await storage.saveLyricsEnabled(_prefs.lyricsEnabled);
+  }
+
+  /// 设置桌面悬浮歌词锁定鼠标穿透状态（持久化并立即对悬浮窗生效）。
+  Future<void> setLyricsLocked(bool value) async {
+    if (_disposed) return;
+    _prefs = _prefs.copyWith(lyricsLocked: value);
+    try {
+      lyricsController?.setLocked(value);
+    } on Object {
+      // 忽略异常。
+    }
+    if (!_prefsController.isClosed) _prefsController.add(_prefs);
+    _refreshTrayLyricsLabels();
+    await storage.saveLyricsLocked(value);
+  }
+
   /// 开关 Windows SMTC 系统媒体面板（持久化；关闭时立即恢复全量媒体键热键）。
   Future<void> setSmtcEnabled(bool value) async {
     if (_disposed) return;
@@ -393,6 +489,11 @@ class DesktopShellService {
       // 桌面原生调用异常安全忽略，不影响主流程。
     }
     try {
+      lyricsController?.dispose();
+    } on Object {
+      // 桌面原生调用异常安全忽略，不影响主流程。
+    }
+    try {
       hotkeyGateway.dispose();
     } on Object {
       // 桌面原生调用异常安全忽略，不影响主流程。
@@ -421,6 +522,11 @@ class DesktopShellService {
 
     try {
       smtcController?.dispose();
+    } on Object {
+      // 桌面原生调用异常安全忽略，不影响主流程。
+    }
+    try {
+      lyricsController?.dispose();
     } on Object {
       // 桌面原生调用异常安全忽略，不影响主流程。
     }

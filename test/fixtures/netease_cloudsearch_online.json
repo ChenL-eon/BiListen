@@ -1,0 +1,40 @@
+{
+  "code": 200,
+  "result": {
+    "songs": [
+      {
+        "id": 2083193896,
+        "name": "夜に駆ける - From THE FIRST TAKE",
+        "ar": [
+          {
+            "name": "YOASOBI",
+            "tns": [
+              "夜游"
+            ],
+            "alias": [
+              "ヨアソビ"
+            ],
+            "id": 33927412,
+            "alia": [
+              "ヨアソビ"
+            ]
+          }
+        ],
+        "dt": 248523
+      },
+      {
+        "id": 3470011374,
+        "name": "夜に駆ける - From THE FIRST TAKE",
+        "ar": [
+          {
+            "name": "提米FM",
+            "tns": [],
+            "alias": [],
+            "id": 122081744
+          }
+        ],
+        "dt": 256835
+      }
+    ]
+  }
+}

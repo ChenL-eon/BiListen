@@ -150,7 +150,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $ver = (python tool/release_tool.py version).Trim()
           $rel = "build/windows/x64/runner/Release"
-          foreach ($f in @("$rel/biting.exe", "$rel/cnativeapi.dll", "$rel/libmpv-2.dll", "$rel/biting_smtc.dll", "$rel/data/app.so", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")) {
+          foreach ($f in @("$rel/biting.exe", "$rel/cnativeapi.dll", "$rel/libmpv-2.dll", "$rel/biting_smtc.dll", "$rel/biting_lyrics.dll", "$rel/data/app.so", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")) {
             if (-not (Test-Path $f)) { Write-Error "Missing build output: $f"; exit 1 }
           }
           Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force

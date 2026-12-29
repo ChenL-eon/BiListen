@@ -36,6 +36,11 @@ class FakePlaybackService implements PlaybackService {
     _controller.add(next);
   }
 
+  /// 测试辅助：模拟底层引擎解析出真实分集时长并推送（对应 mpv/just_audio duration 事件）。
+  void emitDurationForTest(Duration d) {
+    _emit(_state.copyWith(duration: d));
+  }
+
   Duration lastInitialPosition = Duration.zero;
 
   @override
@@ -359,8 +364,9 @@ void main() {
     expect(find.byKey(const Key('player_previous_button')), findsOneWidget);
     expect(find.byKey(const Key('player_loop_button')), findsOneWidget);
 
-    // 红线与边界检查：不做歌词、不做倍速、不做定时关闭、不做视频画面
-    expect(find.textContaining('歌词'), findsNothing);
+    // 边界检查：二期 9C 已开放 LRC 歌词切换入口（默认仍为黑胶视图）；仍不做倍速、定时关闭与视频画面。
+    expect(find.byKey(const Key('player_tab_lyrics')), findsOneWidget);
+    expect(find.byKey(const Key('player_tab_vinyl')), findsOneWidget);
     expect(find.textContaining('倍速'), findsNothing);
     expect(find.textContaining('定时'), findsNothing);
 
