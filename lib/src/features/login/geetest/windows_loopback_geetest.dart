@@ -51,6 +51,7 @@ class WindowsGeetestService {
   Future<GeetestBridgeResult> start(
     GeetestChallenge challenge, {
     Duration timeout = const Duration(seconds: 90),
+    OpenUrlInBrowser? openUrlOverride,
   }) async {
     if (_disposed) {
       return const GeetestBridgeResult.cancelled();
@@ -58,7 +59,7 @@ class WindowsGeetestService {
     cancelActive();
     final session = _LoopbackGeetestSession(
       challenge: challenge,
-      openUrl: _openUrl,
+      openUrl: openUrlOverride ?? _openUrl,
       bindServer: _bindServer,
     );
     _active = session;

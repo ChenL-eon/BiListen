@@ -4,8 +4,15 @@
 
 ## 当前状态
 - 最后更新：2026-12-30
-- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 已本地 commit（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）；2026-12-30 对二期改动完成代码与孤儿进程审计并修复报告内高/中/低危项（详见下文「二期 9A~9D 代码审计与缺陷修复」），当前修复在工作区未 commit**。自检：`flutter analyze lib test tool` 0 issue、`flutter test` **250/250 全绿**（新增 13 项跨平台回归测试），登出并发回归单测连跑 5 次全稳过，本机无 `biting` / `flutter_tester` / `adb` 等孤儿进程残留。真实密码/手动极验/真实短信登录、登录后私密云端与 B 站 CC 字幕命中、二期 Android 正式签名包真机验收及本轮修复的 Windows 实机复验均**未执行，留待用户亲手验收**。
-- Git 基线：当前 `main` `HEAD = 90202d4`（9D），父提交 `1390019`（9C）、`ea1f197`（9B）、`a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A~9D 四个本地 commit 与本次工作区审计修复均未 push、未打新 tag；本次审计修复连本地 commit 也暂未做，等用户拍板**。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
+- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 已本地 commit（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）；2026-12-30 二期审计修复已本地 commit（`4d2f164`）；随后按用户要求实现「Windows 密码/短信极验改为软件内嵌弹窗优先（不跳外部浏览器）」，代码、依赖、文档已落盘但尚未 git commit**。最新自检（含内嵌改动）：`dart format lib test` 0 changed、`flutter analyze lib test tool` **0 issue**、`flutter test` **258/258 全绿**（较审计修复的 250 项新增 8 项 Windows 内嵌极验协调器测试）、`flutter build windows --release` **成功（152.6s，含 `webview_win_floating_plugin.dll` / `fullscreen_window_plugin.dll` / `WebView2Loader.dll`）**。Windows 内嵌滑块实机拖动/无感登录、回退浏览器实机路径、真实密码与短信登录拿到 SESSDATA、Android 正式签名包真机验收及 SMTC 物理媒体键/桌面歌词后开启同步复验均**未执行，留待用户亲手验收**。
+- Git 基线：当前 `main` `HEAD = 4d2f164`（审计修复），其下依次为 `90202d4`（9D）、`1390019`（9C）、`ea1f197`（9B）、`a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**上述 5 个本地 commit 及当前工作区的「Windows 内嵌极验」改动均未 push、未打新 tag；内嵌极验改动连本地 commit 也暂未做，等用户验收拍板**。注意：本轮新增的 `windows/flutter/generated_plugin_registrant.*` 与 `generated_plugins.cmake` 包含真实插件注册变更（非仅 CRLF 差异），将来提交内嵌功能时**必须一并提交**。
+
+### Windows 极验改为软件内嵌优先（2026-12-30 9D 增补，工作区未 commit）
+
+- **背景与原则**：极验是 B 站服务端强制参数（缺失/错误返回 `-105`），绝不逆向或绕过。用户诉求是不跳系统浏览器、在 BiTing 软件内完成验证。因此保留密码/短信登录与官方 `gt.0.4.9.js` 滑块，把 Windows 极验页从「系统浏览器打开」改为「内嵌 WebView2 加载同一 `127.0.0.1` 回环 URL」，内嵌不可用时自动回退原浏览器方案。扫码登录保持默认主入口。
+- **依赖与隔离**：用户明确授权新增 `webview_win_floating: ^3.0.4`（锁定 3.0.4；传递依赖 `fullscreen_window 1.2.2` 不单独使用），已同步 `AGENTS.md` 依赖表一行与 `docs/API.md` 11.6 节。弃用停更且 Dart 3 解析失败的 `webview_windows 0.4.0`；`webview_flutter` 仍仅 Android 引用与实例化（Windows 弹窗只从 `webview_flutter_platform_interface` 取纯 Dart 枚举，不触发 `MissingPluginException`）。已核实传递依赖 `fullscreen_window` 无 `android/` 原生目录（Android 仅纯 Dart 注册），不影响 APK 原生构建。
+- **实现要点**：`WindowsGeetestService.start` 新增可选 `openUrlOverride`（默认不传与原行为完全一致）；新增纯 Dart `WindowsInlineGeetestSession`（初始化 12s 超时/异常、内嵌 `loadRequest` 失败自动先释放内嵌回环端口再回退系统浏览器；用户取消/「暂不验证」/超时/成功原样返回绝不二次弹浏览器；取消幂等）；新增 `WindowsGeetestDialog`（因原生 WebView2 是 HWND 盖在 Flutter 上层，「关闭滑块」「暂不验证」按钮分别放在顶部与底部 WebView 矩形之外保证不被遮挡；WebView 就绪前仅显示普通 Flutter Loading；销毁时先隐藏再 `controller.dispose()` 并带 `webviewMap` 强制销毁兜底防孤儿原生窗口）。`FLUTTER_TEST=true` 走原 `windowsGeetestServiceProvider` 分支不实例化插件。
+- **自检真实输出**：`dart format` 0 changed；`analyze` No issues found（0 issue）；`flutter test` All tests passed（+258）；Windows Release 构建 √ Built（`app.so` 时间 `2026-12-30 20:42:21`），新包已在本机拉起（PID 20488）供用户实机验收。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）

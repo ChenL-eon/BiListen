@@ -32,6 +32,7 @@
 | Windows 窗口/托盘/热键 | window_manager / tray_manager / hotkey_manager | 阶段 7 |
 | Windows 媒体会话（SMTC）与桌面悬浮歌词 | **自研 Windows 原生小 DLL（C++/WinRT，经 CMake 编译进 Release bundle，Dart 用 `dart:ffi` 调用）**；禁止引入第三方多窗口插件，禁止魔改第三方包 `cnativeapi` 源码 | 阶段 9B / 9C（2026-12-29 用户拍板授权） |
 | Android 内嵌极验滑块 | **webview_flutter**（仅 Android 分支引用与实例化；Windows 严禁直接调用防 `MissingPluginException`） | 阶段 9D（已授权） |
+| Windows 内嵌极验滑块 | **webview_win_floating**（仅 Windows 分支引用与实例化 `WinWebViewController`，承载 `127.0.0.1` 回环页但不开外部浏览器；初始化/加载失败自动回退原回环浏览器方案；传递依赖 `fullscreen_window` 不单独直接使用） | 9D 内嵌增补（2026-12-30 用户授权） |
 | RSA 密码加密 | **encrypt**（纯 Dart；仅用于密码登录 `hash + password` 的 PKCS1 公钥加密） | 阶段 9D（已授权） |
 | 外部歌词文本请求 | 复用 **dio** 独立实例（不挂 B 站 Cookie 拦截器），零新增依赖 | 阶段 9C（已授权） |
 
