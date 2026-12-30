@@ -4,8 +4,8 @@
 
 ## 当前状态
 - 最后更新：2026-12-30
-- 当前阶段：**v0.1.0 已正式发布；二期 9A~9D（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）、审计修复（`4d2f164`）、Windows 软件内嵌极验（`35e7d1f`）均已本地 commit；品牌更名 BiListen + 换图标已完成并即将本地 commit**。最新自检：`dart format lib test` 0 changed、`flutter analyze lib test tool` **0 issue**、`flutter test` **263/263 全绿**（新增 5 项 Windows 旧数据迁移单测），`flutter build windows --release` **成功（50.6s，产物为 `bilisten.exe` + `bilisten_smtc.dll` + `bilisten_lyrics.dll`）**。新包已在本机后台启动（PID 1848，`MainWindowTitle=BiListen`，`Responding=True`），旧设置/登录 Cookie 文件与本地 SQLite 库已实测自动迁移到新路径（大小完全一致，旧文件原样保留）。Windows 内嵌滑块实机拖动/无感登录、更名后界面与托盘/新图标视觉确认（启动时前台有全屏游戏未强切前台，留待用户切回桌面查看）、物理媒体键/桌面歌词补验、Android 新包名 `com.bilisten.app` 正式签名包真机验收及真实密码/短信登录均**未执行，留待用户亲手验收**。
-- Git 基线：提交链自下而上为 `origin/main`（`bdd6991`）← `a71bf06`（9A）← `ea1f197`（9B）← `1390019`（9C）← `90202d4`（9D）← `4d2f164`（审计修复）← `35e7d1f`（Windows 内嵌极验）← 本次更名 commit；正式 tag `v0.1.0` 指向 `709d672` 不动。**全部本地 commit 均未 push、未打新 tag**。
+- 当前阶段：**v0.1.0 已发布；二期 9A~9D、审计修复（`4d2f164`）、Windows 内嵌极验（`35e7d1f`）、品牌更名 BiListen 与换图标及 Windows 数据迁移（`f0b8aff`）已完成本地提交。经用户明确授权，准备发布二期正式版 `v0.2.0`（`pubspec.yaml` `0.2.0+2`，`app_info.dart` 已同步），并 push `main` 与 tag `v0.2.0` 触发 `release.yml` 自动构建正式发布包**。发版前已修正 `tool/release_notes.md`（更正为 Android 换包名不可覆盖安装、补充 v0.2.0 功能清单与红线）与 `tool/windows_package_note.txt`（Windows 极验改为内嵌优先说明）。`dart format lib test` 0 changed、`flutter analyze lib test tool` **0 issue**、`flutter test` **263/263 全绿**。真实实机验收项（Windows 内嵌滑块拖动/无感登录、界面新图标视觉确认、SMTC 物理媒体键与桌面歌词补验、Android 新包名 `com.bilisten.app` 真机验收、真实密码/短信登录）仍**未由用户逐项确认，照实保留为待亲手验收项，不因发版写成已通过**。
+- Git 基线：提交链自下而上为 `origin/main`（`bdd6991`）← `a71bf06`（9A）← `ea1f197`（9B）← `1390019`（9C）← `90202d4`（9D）← `4d2f164`（审计修复）← `35e7d1f`（Windows 内嵌极验）← `f0b8aff`（更名 BiListen）← `v0.2.0` 发版提交。正式历史 tag `v0.1.0` 仍指向 `709d672` 不动。
 
 ### 软件更名 BiListen、全套图标替换与 Windows 数据迁移（2026-12-30 用户拍板）
 

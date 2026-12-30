@@ -2,7 +2,7 @@ name: bilisten
 description: "BiListen — B 站音源跨端音乐播放器（Android + Windows）"
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.4

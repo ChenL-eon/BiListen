@@ -4,7 +4,7 @@
 /// 由 test/core/app_info_test.dart 自动断言防漂移。
 abstract final class AppInfo {
   static const String appName = 'BiListen';
-  static const String version = '0.1.0';
-  static const String buildNumber = '1';
+  static const String version = '0.2.0';
+  static const String buildNumber = '2';
   static const String fullVersion = '$version ($buildNumber)';
 }
