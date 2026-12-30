@@ -1,6 +1,6 @@
 /// 阶段 9B：Windows SMTC 系统媒体面板桥接抽象（纯 Dart，零 FFI / 零平台插件依赖，便于单测）。
 ///
-/// 状态码与原生 `windows/biting_smtc/biting_smtc.cpp` 严格一致：
+/// 状态码与原生 `windows/bilisten_smtc/bilisten_smtc.cpp` 严格一致：
 /// - statusCode：0 = Stopped/Idle，1 = Playing，2 = Paused；
 /// - 事件编码：见 [SmtcEventType.code]。
 library;

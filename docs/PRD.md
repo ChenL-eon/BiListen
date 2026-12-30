@@ -1,11 +1,11 @@
-# PRD — BiTing（B 站音源跨端音乐播放器）
+# PRD — BiListen（B 站音源跨端音乐播放器）
 
 > 状态：v0.1（范围已冻结；关键产品细节已于 2026-12-27 经用户确认，见第 10 节）。
 > 阅读顺序：先读 `AGENTS.md` 再看本文件；接口事实以 `docs/API.md` 为准。
 
 ## 1. 一句话定位
 
-BiTing 是一个 **Android + Windows** 双端的音乐播放器，**播放源来自哔哩哔哩**：用户登录自己的 B 站账号（或以游客身份）后，可以搜索 B 站上的音乐/音频类稿件，以「听歌」方式连续播放其音频流，具备本地收藏与播放历史。
+BiListen 是一个 **Android + Windows** 双端的音乐播放器，**播放源来自哔哩哔哩**：用户登录自己的 B 站账号（或以游客身份）后，可以搜索 B 站上的音乐/音频类稿件，以「听歌」方式连续播放其音频流，具备本地收藏与播放历史。
 
 ## 2. 目标用户与场景
 
@@ -103,7 +103,7 @@ BiTing 是一个 **Android + Windows** 双端的音乐播放器，**播放源来
 
 - 功能：按第 3、4 节逐项人工点检；
 - 工程：`flutter analyze` 0 issue、`flutter test` 全绿；
-- 双端：Android 真机安装运行；Windows 绿色包解压运行（阶段 4b 起由 GitHub Actions `windows-latest` 执行 `flutter build windows --release` 产出完整 zip，用户 Windows 本机直接运行 `biting.exe` 验收；具备 VS C++ 环境的 Windows 本机也可自行 `flutter build windows`）；
+- 双端：Android 真机安装运行；Windows 绿色包解压运行（阶段 4b 起由 GitHub Actions `windows-latest` 执行 `flutter build windows --release` 产出完整 zip，用户 Windows 本机直接运行 `bilisten.exe` 验收；具备 VS C++ 环境的 Windows 本机也可自行 `flutter build windows`）；
 - 无新增未登记依赖；`docs/PROGRESS.md` 更新。
 
 ## 9. 里程碑映射
@@ -118,7 +118,7 @@ BiTing 是一个 **Android + Windows** 双端的音乐播放器，**播放源来
 
 ## 10. 已拍板的产品细节（2026-12-27 用户确认）
 
-1. **包名与应用标识**：确认 `BiTing` / Dart `biting` / Android `com.biting.app`。
+1. **包名与应用标识**：确认 `BiListen` / Dart `bilisten` / Android `com.bilisten.app`（2026-12-30 用户拍板由 `BiTing` / `biting` / `com.biting.app` 更名）。
 2. **游客本地收藏与历史**：确认**允许游客使用本地收藏/历史**（本地数据库保存，不调 B 站写接口）；登录用于提升音质上限与展示账号信息。
 3. **UP 主搜索**：确认**暂时不开发搜索 UP 主功能**——v0.1 搜索只做「视频稿件」单列表，不保留 UP 主 Tab，也不写死 `bili_user` 调用（参数调研留档在 `API.md` 2.2 备查）。
 4. **歌词**：2026-12-27 v0.1 口径确认**歌词功能先不做**（v0.1 不含任何歌词展示与歌词接口调用，二期再评估）；**已于 2026-12-29 二期拍板纳入 9C 开发**（见 3.2 节：双端行级 LRC 歌词视图 + Windows 桌面悬浮歌词，B 站 CC 字幕优先、网易云公开 LRC 兜底且不带 B 站 Cookie，不做逐字歌词，Android 系统级悬浮窗不做）。

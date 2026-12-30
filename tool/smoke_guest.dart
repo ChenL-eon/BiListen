@@ -5,11 +5,11 @@
 
 import 'dart:io';
 
-import 'package:biting/src/core/constants/bili_constants.dart';
-import 'package:biting/src/data/bili/auth_repository.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/content_repository.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/core/constants/bili_constants.dart';
+import 'package:bilisten/src/data/bili/auth_repository.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/content_repository.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 
 Future<void> pause() => Future<void>.delayed(const Duration(seconds: 2));
 

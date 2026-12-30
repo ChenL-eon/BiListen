@@ -11,7 +11,7 @@ import '../../core/utils/format_utils.dart';
 ///
 /// 工作方式：
 /// - 用独立 Dio（不带任何 Cookie，仅带封面防盗链 Referer 与桌面 UA，URL 经 `normalizeImageUrl` 补 https）
-///   下载封面原始字节到系统临时目录 `BiTingSMTC/smtc_cover_<md5>.jpg`；
+///   下载封面原始字节到系统临时目录 `BiListenSMTC/smtc_cover_<md5>.jpg`；
 /// - 先写 `.part` 临时文件再原子 rename 成正式 `.jpg`，绝不让 SMTC 读到半张图片；
 /// - 内存维护最近 16 条 `url -> localPath` 映射避免重复下载同一封面；
 /// - 写新文件时顺带清理 7 天前的过期封面文件（不在退出瞬间删当前文件，避免系统后台稍后读取封面时文件已消失）；
@@ -57,7 +57,7 @@ class SmtcCoverCache {
 
     try {
       final dir = Directory(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}BiTingSMTC',
+        '${Directory.systemTemp.path}${Platform.pathSeparator}BiListenSMTC',
       );
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);

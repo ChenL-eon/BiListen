@@ -1,22 +1,22 @@
 import 'dart:async';
 
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/bili_providers.dart'
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/bili_providers.dart'
     show biliClientProvider;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/lyrics/lyric_models.dart';
-import 'package:biting/src/data/lyrics/lyrics_repository.dart';
-import 'package:biting/src/features/player/lyric_panel.dart';
-import 'package:biting/src/desktop/desktop_gateways.dart';
-import 'package:biting/src/desktop/desktop_shell_providers.dart';
-import 'package:biting/src/desktop/desktop_shell_service.dart';
-import 'package:biting/src/desktop/desktop_shell_storage.dart'
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/lyrics/lyric_models.dart';
+import 'package:bilisten/src/data/lyrics/lyrics_repository.dart';
+import 'package:bilisten/src/features/player/lyric_panel.dart';
+import 'package:bilisten/src/desktop/desktop_gateways.dart';
+import 'package:bilisten/src/desktop/desktop_shell_providers.dart';
+import 'package:bilisten/src/desktop/desktop_shell_service.dart';
+import 'package:bilisten/src/desktop/desktop_shell_storage.dart'
     show DesktopShellPrefs;
-import 'package:biting/src/desktop/lyrics/desktop_lyrics_controller.dart';
-import 'package:biting/src/features/player/lyrics_providers.dart';
-import 'package:biting/src/features/player/player_page.dart';
-import 'package:biting/src/player/playback_providers.dart';
+import 'package:bilisten/src/desktop/lyrics/desktop_lyrics_controller.dart';
+import 'package:bilisten/src/features/player/lyrics_providers.dart';
+import 'package:bilisten/src/features/player/player_page.dart';
+import 'package:bilisten/src/player/playback_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

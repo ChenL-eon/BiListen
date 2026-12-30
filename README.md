@@ -1,4 +1,4 @@
-# BiTing
+# BiListen
 
 播放源来自哔哩哔哩的跨端音乐播放器（Android + Windows）。
 
@@ -15,18 +15,18 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 
 ## 包名与版本
 
-- Dart 包名：`biting`
-- Android `applicationId` / `namespace`：`com.biting.app`
-- 应用显示名：`BiTing`
+- Dart 包名：`bilisten`
+- Android `applicationId` / `namespace`：`com.bilisten.app`
+- 应用显示名：`BiListen`
 
 ## 正式版下载与安装（GitHub Releases）
 
 - 正式版发布页：<https://github.com/ChenL-eon/BiListen/releases>（打 `v*` tag 触发 `.github/workflows/release.yml` 自动构建、校验并发布，无需登录即可下载）。
-- **当前最新正式版**：**[`v0.1.0`（BiTing 首个正式跨端版）](https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0)** —— 包含 `BiTing-0.1.0-android-arm64.apk`、`BiTing-0.1.0-android-universal.apk`、`BiTing-0.1.0-windows-x64.zip` 与 `SHA256SUMS.txt` 共 4 个附件。
+- **当前最新正式版**：**[`v0.1.0`（BiListen 首个正式跨端版）](https://github.com/ChenL-eon/BiListen/releases/tag/v0.1.0)** —— 包含 `BiListen-0.1.0-android-arm64.apk`、`BiListen-0.1.0-android-universal.apk`、`BiListen-0.1.0-windows-x64.zip` 与 `SHA256SUMS.txt` 共 4 个附件。
 - 下载选择：
-  - **Android 主流手机**：`BiTing-<version>-android-arm64.apk`（与历次真机验收一致的 arm64 单包）。
-  - **Android 老旧 32 位设备 / 模拟器备用**：`BiTing-<version>-android-universal.apk`（含 `armeabi-v7a` / `arm64-v8a` / `x86_64` 等多 ABI）。
-  - **Windows x64 电脑**：`BiTing-<version>-windows-x64.zip`（绿色免安装，**必须完整解压整个目录后双击 `biting.exe`**，切勿只拷出单个 exe）。
+  - **Android 主流手机**：`BiListen-<version>-android-arm64.apk`（与历次真机验收一致的 arm64 单包）。
+  - **Android 老旧 32 位设备 / 模拟器备用**：`BiListen-<version>-android-universal.apk`（含 `armeabi-v7a` / `arm64-v8a` / `x86_64` 等多 ABI）。
+  - **Windows x64 电脑**：`BiListen-<version>-windows-x64.zip`（绿色免安装，**必须完整解压整个目录后双击 `bilisten.exe`**，切勿只拷出单个 exe）。
   - **完整性核验**：下载同页的 `SHA256SUMS.txt`，或对照 Release 正文自动生成的 MD5 / SHA-256 表（Windows PowerShell 执行 `Get-FileHash -Algorithm SHA256 <文件路径>`）。
 - **Android 签名一致性与覆盖升级（阶段 8 收口）**：
   - 正式签名证书沿用历史装机证书，SHA-256 指纹为 `BC:17:AB:A4:BC:1A:23:6B:8E:59:7C:0C:01:76:FC:3B:C1:FB:70:95:C3:54:04:5E:D7:69:AE:B3:76:ED:0D:F8`（`bc17aba4...` 开头，有效期至 2056 年）。
@@ -50,7 +50,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   ```powershell
   flutter config --enable-windows-desktop
   flutter pub get
-  flutter build windows --debug   # 产物在 build\windows\x64\runner\Debug\biting.exe
+  flutter build windows --debug   # 产物在 build\windows\x64\runner\Debug\bilisten.exe
   ```
 
 ## CI 与云端出包（GitHub Actions）
@@ -59,17 +59,17 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 
 1. **`.github/workflows/build.yml`（CI）**：推送 `main`、PR 或手动触发时运行：
    - `quality` job（`ubuntu-latest`）：`flutter analyze lib test tool`（0 issue 门禁）+ `flutter test`；
-   - `android` job（`ubuntu-latest`，依赖 `quality` 通过）：`flutter build apk --release --target-platform android-arm64`，上传 `biting-android-ci-release-apk`。
+   - `android` job（`ubuntu-latest`，依赖 `quality` 通过）：`flutter build apk --release --target-platform android-arm64`，上传 `bilisten-android-ci-release-apk`。
    - 注意：阶段 8 起，CI 的 Android job 若检测到 Secrets 中已配置 `ANDROID_KEYSTORE_BASE64` 则自动使用正式证书签名并核对 `bc17aba4...` 指纹（此时 CI 包也可直接覆盖装机）；未配置 Secrets 的仓库 fork 才回退 debug 签名（此时仅作编译验证，不可覆盖正式证书包）。日常正式版下载仍推荐直接使用 GitHub Releases 页面产物。
 2. **`.github/workflows/windows.yml`（Build Windows）**：推送 `main` 或手动 `workflow_dispatch` 时在 `windows-latest` 运行（纯改 `docs/**` 或 `README.md` 不会触发；`v*` tag 的正式包统一交给 `release.yml` 构建，避免重复打包）：
    - `flutter build windows --release`（使用 `media_kit_libs_windows_audio` 纯音频 libmpv，CMake 自动下载校验 `libmpv-2.dll`）；
-   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiTing-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `biting.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`biting_smtc.dll`、`biting_lyrics.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验（Windows job 打包前还会把 `tool/windows_package_note.txt` 拷为 Release 目录下的 `README.txt`）；
-   - 上传 Artifact `BiTing-windows-x64-portable`（含内层版本 zip 和 `windows-zip-md5.txt`）。**必须完整解压整个 zip 到一个文件夹后双击 `biting.exe`**。
+   - 按 `pubspec.yaml` 的 `version` 动态生成 `BiListen-<version>-windows-x64.zip`（不再硬编码里程碑名），并用 `tool/release_tool.py verify-win-zip` 对 zip 内 `bilisten.exe`、`flutter_windows.dll`、`libmpv-2.dll`、`media_kit_libs_windows_audio_plugin.dll`、`data/app.so`、`cnativeapi.dll`、`bilisten_smtc.dll`、`bilisten_lyrics.dll`、`app_icon.ico`、`README.txt` 做存在性与非空强校验（Windows job 打包前还会把 `tool/windows_package_note.txt` 拷为 Release 目录下的 `README.txt`）；
+   - 上传 Artifact `BiListen-windows-x64-portable`（含内层版本 zip 和 `windows-zip-md5.txt`）。**必须完整解压整个 zip 到一个文件夹后双击 `bilisten.exe`**。
 3. **`.github/workflows/release.yml`（Release，阶段 8 新增正式发布流水线）**：推送 `v*` tag（如 `v0.1.0`）或手动 `workflow_dispatch` 时运行：
    - **手动 `workflow_dispatch`（在 `main` 上触发）仅作试跑**：跑 `quality`（`analyze` + `test`）→ 双端构建与强校验，上传测试用 Artifact `release-pkg-android`（含 arm64 与 universal 两个正式签名 APK）、`release-pkg-windows`（含 Windows zip），**`publish` job 自动跳过、不创建 Release**，供正式打 tag 前验证包体与签名。
    - **推送 `v*` tag 正式发版**：额外强校验 tag 版本号（去掉 `v`）与 `pubspec.yaml` `version` 的 `versionName` 完全一致（不一致直接失败）；`android` job 强制要求 Secrets 中的正式密钥库，拒绝回退 debug 签名，对两个 APK 分别校验 ABI 集合与零桌面 DLL、并用 `apksigner verify --print-certs` 断言证书指纹等于 `bc17aba4...`；`windows` job 强校验 zip 内容。
-   - 以上门禁全部通过后，`publish` job 才会创建（或幂等更新）GitHub Release，统一计算并上传 `BiTing-<version>-android-arm64.apk`、`BiTing-<version>-android-universal.apk`、`BiTing-<version>-windows-x64.zip` 与 `SHA256SUMS.txt`，Release 正文由 `tool/release_notes.md` 模板自动渲染真实哈希与大小。
-   - **发布新版本的标准步骤**：① 修改 `pubspec.yaml` 的 `version: x.y.z+n` 并同步修改 `lib/src/core/constants/app_info.dart`（`test/core/app_info_test.dart` 会强制校验两者一致）；② 本地 `analyze` / `test` 通过后 commit 推送 `main`；③ 先在 Actions 手动 `workflow_dispatch` 试跑 `Release` 确认打包全绿（可选但推荐）；④ 打 tag `git tag -a v<x.y.z> -m "BiTing v<x.y.z>"` 并 `git push origin v<x.y.z>`，等待 `Release` 工作流全绿后自动出现在 Releases 页面。
+   - 以上门禁全部通过后，`publish` job 才会创建（或幂等更新）GitHub Release，统一计算并上传 `BiListen-<version>-android-arm64.apk`、`BiListen-<version>-android-universal.apk`、`BiListen-<version>-windows-x64.zip` 与 `SHA256SUMS.txt`，Release 正文由 `tool/release_notes.md` 模板自动渲染真实哈希与大小。
+   - **发布新版本的标准步骤**：① 修改 `pubspec.yaml` 的 `version: x.y.z+n` 并同步修改 `lib/src/core/constants/app_info.dart`（`test/core/app_info_test.dart` 会强制校验两者一致）；② 本地 `analyze` / `test` 通过后 commit 推送 `main`；③ 先在 Actions 手动 `workflow_dispatch` 试跑 `Release` 确认打包全绿（可选但推荐）；④ 打 tag `git tag -a v<x.y.z> -m "BiListen v<x.y.z>"` 并 `git push origin v<x.y.z>`，等待 `Release` 工作流全绿后自动出现在 Releases 页面。
 
 ## 当前进度
 
@@ -80,8 +80,8 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
 - **阶段 8（发布收口，已完成并正式发布 `v0.1.0`）**：Android release 改为读取 `android/key.properties` 使用正式密钥库（沿用 `bc17aba4...` 证书指纹，老用户覆盖安装数据保留）并配置 GitHub Actions Secrets；版本号与包名按 `pubspec.yaml` 自动收口（消除 `m7` 硬编码，新增 `app_info_test.dart` 防版本漂移）；新增 `.github/workflows/release.yml`，tag `v0.1.0`（指向出包提交 `709d672`）自动发布流水线 run `52525717612` 全绿，已上线 GitHub Release `v0.1.0` 并经线上实际下载复核 4 个附件哈希、签名证书与 ABI 一致（详见「正式版下载与安装」与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)）。
 - **二期新增功能（2026-12-29 用户拍板，按 9A→9B→9C→9D 串行推进，仅本地提交、未经确认不 push）**：
   - **9A 云端收藏夹与云端历史（只读）**：资料库新增「云端」Tab（收藏夹列表/二级详情分页/可播条目起播、云端历史游标分页与 `progress` 断点续播）；本地收藏/历史仍纯本地存储，不回写 B 站（已本地 commit `a71bf06`）。
-  - **9B Windows SMTC 系统媒体面板**：自研 `biting_smtc.dll`（C++/WinRT + `dart:ffi`）接入系统媒体控制，含本地封面流上屏、真实分集时长同步、SMTC 与物理媒体键热键互斥（保留 `Ctrl+Alt` 备用键）及设置页开关（已本地 commit `ea1f197`）。
-  - **9C 歌词展示与 Windows 桌面悬浮歌词**：播放页「黑胶 / 歌词」切换、B 站登录态 CC/AI 字幕优先 + 网易云公开 LRC 兜底（零 Cookie 外发、音频仍 100% B 站）、30s 时长容差防错配与手动重搜记忆、自研 `biting_lyrics.dll` Win32 置顶悬浮歌词（Proxy Owner 防托盘连带隐藏、锁定穿透三入口解锁）。已完成 Windows Release 本机实机验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
+  - **9B Windows SMTC 系统媒体面板**：自研 `bilisten_smtc.dll`（C++/WinRT + `dart:ffi`）接入系统媒体控制，含本地封面流上屏、真实分集时长同步、SMTC 与物理媒体键热键互斥（保留 `Ctrl+Alt` 备用键）及设置页开关（已本地 commit `ea1f197`）。
+  - **9C 歌词展示与 Windows 桌面悬浮歌词**：播放页「黑胶 / 歌词」切换、B 站登录态 CC/AI 字幕优先 + 网易云公开 LRC 兜底（零 Cookie 外发、音频仍 100% B 站）、30s 时长容差防错配与手动重搜记忆、自研 `bilisten_lyrics.dll` Win32 置顶悬浮歌词（Proxy Owner 防托盘连带隐藏、锁定穿透三入口解锁）。已完成 Windows Release 本机实机验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
   - **9D 账号密码 / 短信验证码登录**：登录页升级「扫码登录（默认）/ 账号密码 / 短信验证码」三方式切换；极验 GT3 仅走官方 `gt.0.4.9.js`（`https: true` + `product: 'bind'` + `appendTo` 挂载，无感优先，风控需要时弹官方滑块/点选浮层），Android 用 `webview_flutter` 内嵌，Windows 用本机 `127.0.0.1` 随机端口一次性回环 + 系统默认浏览器；密码 RSA PKCS1#1.5 加密、hash/验证参数每次现取不缓存、密码与短信码提交即清绝不落盘、风控 `status=2` 绝不自动跳转链接（白名单校验官方域名的手动按钮）；已完成开发、237/237 测试与线上参数只读冒烟，以及 Windows Release 实机「非提交段」验证（区号完整显示、回环页自动弹出极验官方浮层、`onClose` 恢复重试、「暂不验证」取消回传与端口即时关闭），真实账号密码提交/手动图形验证/真实短信登录留用户亲手验收，详见下文专节与 [`docs/PROGRESS.md`](./docs/PROGRESS.md)。
 - 队列暂存内存（App 进程内有效，杀进程重启清空，符合产品定义）。
 
@@ -95,24 +95,24 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - 正常拖动或缩放后实时更新内存中的正常 bounds（500ms 去抖落盘），即使「刚拖完立刻最大化」也不会丢失正常尺寸；
   - 最大化/最小化时不覆盖正常 bounds；支持记忆最大化状态并在下次首帧显示后自动最大化；
   - 最小窗口尺寸 `960×640`；若记忆坐标超出当前所有显示器工作区（如外接屏拔掉）或本地缓存损坏，自动回退居中保护。
-  - 持久化键（`shared_preferences`，Windows 路径 `%APPDATA%\com.biting.app\BiTing\shared_preferences.json`，文件内键名带 `flutter.` 前缀）：`biting.desktop.window_bounds`、`biting.desktop.window_maximized`、`biting.desktop.close_to_tray`、`biting.desktop.minimize_to_tray`。
+  - 持久化键（`shared_preferences`，Windows 路径 `%APPDATA%\com.bilisten.app\BiListen\shared_preferences.json`，文件内键名带 `flutter.` 前缀）：`biting.desktop.window_bounds`、`biting.desktop.window_maximized`、`biting.desktop.close_to_tray`、`biting.desktop.minimize_to_tray`。
 - **关闭与最小化行为（用户拍板值）**：
   - **点 X（`closeToTray`，默认 `true`）**：默认隐藏进系统托盘继续播放；设置页「关闭按钮最小化到托盘」可关闭。若系统发出不可取消关闭（关机/外部直接 `WM_CLOSE`）或正在走主动退出流程，则直接清理资源并放行退出，绝不拦截成托盘驻留。
   - **点最小化（`minimizeToTray`，默认 `false`）**：默认普通最小化缩到任务栏；设置页「最小化到系统托盘」开启后隐藏进托盘。
 - **系统托盘**：
-  - 左键单击或双击恢复并激活主窗口；右键弹出菜单：`显示主窗口`、`播放`（或 `暂停`，文案随播放状态切换且仅在变化时写原生接口）、`下一首` + 分隔线 + `开启桌面歌词`（开启后文案变 `关闭桌面歌词`）与 `锁定桌面歌词`（锁定后文案变 `解锁桌面歌词（鼠标穿透中）`）+ 分隔线 + `退出 BiTing`，tooltip 为 `BiTing`（桌面歌词菜单项在 Windows 桌面歌词控制器可用时挂载）。
-  - **「退出 BiTing」**（`quitApplication()`）：不调用 `exit(0)`，先带超时保护地保存窗口状态 → 注销全局热键并移除托盘图标 → 请求关闭主窗口让 Flutter runner 正常退出（释放 SQLite 与 libmpv），并带超时兜底 `WM_CLOSE`。
+  - 左键单击或双击恢复并激活主窗口；右键弹出菜单：`显示主窗口`、`播放`（或 `暂停`，文案随播放状态切换且仅在变化时写原生接口）、`下一首` + 分隔线 + `开启桌面歌词`（开启后文案变 `关闭桌面歌词`）与 `锁定桌面歌词`（锁定后文案变 `解锁桌面歌词（鼠标穿透中）`）+ 分隔线 + `退出 BiListen`，tooltip 为 `BiListen`（桌面歌词菜单项在 Windows 桌面歌词控制器可用时挂载）。
+  - **「退出 BiListen」**（`quitApplication()`）：不调用 `exit(0)`，先带超时保护地保存窗口状态 → 注销全局热键并移除托盘图标 → 请求关闭主窗口让 Flutter runner 正常退出（释放 SQLite 与 libmpv），并带超时兜底 `WM_CLOSE`。
 - **全局快捷键**（`hotkey_manager: 0.4.1` 新 API `package:hotkey_manager/native.dart`，底层 `cnativeapi` Win32 `RegisterHotKey`）：
   - 键盘媒体键：播放/暂停（`NativeKey179` / `0xB3`）、下一首（`NativeKey176` / `0xB0`）、上一首（`NativeKey177` / `0xB1`）——注意 Windows 端解析器只认 `NativeKey<vk>` 前缀，不能写 `MediaPlayPause` 字样；
   - 备用组合键：`Ctrl+Alt+P`（播放/暂停）、`Ctrl+Alt+→`（下一首）、`Ctrl+Alt+←`（上一首），防止媒体键被其他软件占用；
-  - 共 6 组同时注册，单个组合注册失败只跳过该项不影响其余与启动；二期 9B 起支持 **Windows 系统媒体面板（SMTC）**（自研 `biting_smtc.dll` + `dart:ffi`，零新增 pub 插件），默认开启、可在设置页「Windows 系统媒体面板（SMTC）」关闭。
+  - 共 6 组同时注册，单个组合注册失败只跳过该项不影响其余与启动；二期 9B 起支持 **Windows 系统媒体面板（SMTC）**（自研 `bilisten_smtc.dll` + `dart:ffi`，零新增 pub 插件），默认开启、可在设置页「Windows 系统媒体面板（SMTC）」关闭。
 
 - **Windows 系统媒体面板（SMTC，阶段 9B）**：
-  - 音量弹窗媒体卡 / 系统媒体中心展示封面、标题、UP 主与播放进度/时长，支持系统面板播放/暂停、上一首/下一首、拖动进度控制 BiTing；
+  - 音量弹窗媒体卡 / 系统媒体中心展示封面、标题、UP 主与播放进度/时长，支持系统面板播放/暂停、上一首/下一首、拖动进度控制 BiListen；
   - **热键互斥防双跳**：只有收到原生 `initResult(0)` 确认 SMTC 在本窗口就绪后，才注销 `NativeKey179/176/177` 物理媒体键热键（把物理媒体键交给系统 SMTC 面板派发），始终保留 `Ctrl+Alt+P` / `Ctrl+Alt+→` / `Ctrl+Alt+←` 备用快捷键；若 SMTC 初始化失败/超时/用户关闭开关，自动恢复物理媒体键热键；
-  - **封面本地上传**：`SmtcCoverCache` 用独立 Dio 携带封面 Referer/UA 预下载封面到系统临时目录 `BiTingSMTC/`（原子写入），原生通过 `StorageFile` 流设给 SMTC，避免系统后台拉 B 站 CDN 无 Referer 被 403；
+  - **封面本地上传**：`SmtcCoverCache` 用独立 Dio 携带封面 Referer/UA 预下载封面到系统临时目录 `BiListenSMTC/`（原子写入），原生通过 `StorageFile` 流设给 SMTC，避免系统后台拉 B 站 CDN 无 Referer 被 403；
   - 点 X 隐藏进托盘后播放与 SMTC 不中断；退出时 `SmtcController.dispose()` 同步 `stop` 原生工作线程（join、注销 WinRT 事件订阅、释放 SMTC COM 对象），不留孤儿线程或残留媒体会话；
-  - Windows 打包必须包含 `biting_smtc.dll`（CMake target `biting_smtc` 编译进 Release 根目录，CI 与 `release_tool.py verify-win-zip` 已做强校验）。
+  - Windows 打包必须包含 `bilisten_smtc.dll`（CMake target `bilisten_smtc` 编译进 Release 根目录，CI 与 `release_tool.py verify-win-zip` 已做强校验）。
 
 ## 歌词展示与 Windows 桌面悬浮歌词（二期 9C，零新增 pub 依赖）
 
@@ -122,16 +122,16 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - **手动重搜弹窗**：打开即预填清洗后的歌名关键词（无需打字可直接点「搜索」），展示真实当前分集时长（非多 P 整稿时长）；网络超时/异常明确提示「歌词搜索超时或网络异常…」，真实空结果才提示「暂无搜索结果（可修改关键词后重试）」；支持点选候选版本（本地记忆该 `bvid:cid` 偏好，最多 200 条）与「恢复自动匹配」。
 - **歌词来源与防错配护栏**（接口细则与参数实测见 [`docs/API.md`](./docs/API.md) 第 10 节）：
   - **登录 B 站账号后优先读 CC / AI 字幕**：仅登录态调 WBI 接口 `x/player/wbi/v2` 获取 `data.subtitle.subtitles`（游客实测该列表为空），按「人工中文 > 其它人工 > AI 中文 > 其它 AI」优先级最多尝试前 2 轨，BCC JSON 解析有效行 ≥ 3 行才采用；`subtitle_url` 的 `auth_key` 只存内存不持久化，字幕文件域名严格限制 `hdslb.com` / `bilibili.com` 子域；
-  - **网易云公开 LRC 兜底**：无 CC 字幕或游客态时，用独立 dio 调网易云公开搜索 `/api/cloudsearch/pc` 与歌词 `/api/song/lyric` 接口（只取 `lrc.lyric` 行级歌词文本，**绝不携带 B 站 Cookie、绝不下载/播放第三方音频**，BiTing 音频 100% 来自 B 站）；串行节流 ≥ 450ms、单次超时 6s；冷连接偶发超时在仓库层自动退避 350ms 并以 `Connection: close` 干净连接重试 1 次（真实 `songCount=0` 空结果绝不重试）；
+  - **网易云公开 LRC 兜底**：无 CC 字幕或游客态时，用独立 dio 调网易云公开搜索 `/api/cloudsearch/pc` 与歌词 `/api/song/lyric` 接口（只取 `lrc.lyric` 行级歌词文本，**绝不携带 B 站 Cookie、绝不下载/播放第三方音频**，BiListen 音频 100% 来自 B 站）；串行节流 ≥ 450ms、单次超时 6s；冷连接偶发超时在仓库层自动退避 350ms 并以 `Connection: close` 干净连接重试 1 次（真实 `songCount=0` 空结果绝不重试）；
   - **时长容差防错配**：以引擎解析出的当前分集真实时长（而非多 P 整稿 `durationSec`）比对候选时长，容差 **30 秒**；容差内最多试前 3 个候选，全部超容差时不盲目错配，返回前 8 个候选请用户手动确认版本。
-- **Windows 桌面悬浮歌词**（自研 `biting_lyrics.dll` Win32 GDI+ 置顶分层窗口，Flutter 主线程同步调用、零自建线程/消息循环、零孤儿进程）：
+- **Windows 桌面悬浮歌词**（自研 `bilisten_lyrics.dll` Win32 GDI+ 置顶分层窗口，Flutter 主线程同步调用、零自建线程/消息循环、零孤儿进程）：
   - 置顶圆角半透明胶囊显示当前行 + 下一行，不抢焦点、不占任务栏按钮与 Alt+Tab；
   - **开启/关闭入口**：设置页「桌面悬浮歌词」开关（`settings_desktop_lyrics_switch`，默认关闭）、歌词面板右上角显示器图标、系统托盘右键「开启桌面歌词 / 关闭桌面歌词」，三处状态实时同步并持久化（重启 App 自动恢复位置、字号、锁定态与开关）；
   - **交互**：未锁定时按住正文拖动位置、鼠标滚轮缩放字号（80%~160%，以中心为锚点缩放后自动夹回屏幕工作区防超出边缘）；点原生窗右上角「关闭」会关闭悬浮窗并同步回写设置开关与主窗歌词页按钮状态；
   - **锁定穿透与三条独立解锁路径**：锁定后设置 `WS_EX_TRANSPARENT` 真实鼠标穿透（点击落到下方窗口），**解锁永不锁死**：① 设置页「锁定桌面歌词（鼠标穿透）」开关；② 托盘右键「解锁桌面歌词（鼠标穿透中）」；③ 歌词面板右上角解锁图标；
   - **托盘与最小化不消失**：原生窗口采用 DLL 私有的隐藏代理窗口（Proxy Owner）作为 owner，使主窗最小化或点 X 隐藏进托盘时桌面悬浮歌词**继续显示并实时跟播刷新**（`WM_SYSCOMMAND` 同时拦截 `SC_MINIMIZE`/`SC_MAXIMIZE` 防窗口被系统缩成小条）；
-  - **优雅退出零残留**：托盘「退出 BiTing」或系统关机/外部不可取消 `WM_CLOSE` 走统一资源清理链，同步销毁歌词窗口与 Proxy Owner、释放句柄并停止控制器（注：用脚本向主窗 `PostMessage(WM_CLOSE)` 会被 `window_manager` 视为不可取消关闭而直接退出进程，这是刻意保留的系统关机安全语义，与真实鼠标点 X 进托盘不同）；
-  - **打包**：Release 根目录必须包含 `biting_lyrics.dll`（CMake target `biting_lyrics`，CI 与 `release_tool.py verify-win-zip` 均已强制校验）。
+  - **优雅退出零残留**：托盘「退出 BiListen」或系统关机/外部不可取消 `WM_CLOSE` 走统一资源清理链，同步销毁歌词窗口与 Proxy Owner、释放句柄并停止控制器（注：用脚本向主窗 `PostMessage(WM_CLOSE)` 会被 `window_manager` 视为不可取消关闭而直接退出进程，这是刻意保留的系统关机安全语义，与真实鼠标点 X 进托盘不同）；
+  - **打包**：Release 根目录必须包含 `bilisten_lyrics.dll`（CMake target `bilisten_lyrics`，CI 与 `release_tool.py verify-win-zip` 均已强制校验）。
 
 - **依赖与原生库打包（`pubspec.yaml`）**：
   - 精确锁定 `window_manager: 0.7.2`、`tray_manager: 0.9.2`、`hotkey_manager: 0.4.1`，三包统一走新 API 入口。
@@ -149,7 +149,7 @@ GitHub 仓库：`https://github.com/ChenL-eon/BiListen`（公开仓库，源码�
   - **绝不请求 `data.url`**（与扫码一致）；**成功必须同时满足 `code == 0`、`data.status == 0`、`CookieJar` 已收到 `SESSDATA`**（防 `status=2` 风控分支误判成功，也防预置旧 SESSDATA 误判）；`data.url` 只经 `sanitizeBiliVerifyUrl`（仅允许 https、`bilibili.com` 或其子域、无用户信息）白名单过滤后由用户**主动点击**打开（移动端只提供复制官方验证链接）。
 - **极验 GT3 官方安全验证（只加载官方 `gt.0.4.9.js`，开启 `https: true`，不逆向滑块/点选加密）**：
   - **无感优先与 `bind + appendTo` 强制契约（CDP 实测根因）**：B 站 `gt` 在极验服务端固定下发 `fullpage.js` 无感组件；漏调 `appendTo` 时 `verify()` 空转无浮层。故初始化固定 `product: 'bind'`，回调首行 `captchaObj.appendTo('#gt_mount')`：`onReady` 后延迟 300ms 自动 `verify()` 一次（信誉通过直接无感 `onSuccess` 不弹窗，需二次验证自动弹出极验官方滑块或点选浮层），同时保留「开始安全验证 / 重新安全验证」按钮手动 `verify()`；监听 `onClose` 仅恢复重试按钮不误杀会话，用户点底部「暂不验证」才回传 `cancel` 关闭会话。
-  - **Android**：`AndroidGeetestDialog` 内嵌 `webview_flutter`（精确锁定 `4.14.1`），`loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`，通过 `addJavaScriptChannel('BiTingGeetest')` 以 `window.BiTingGeetest.postMessage(json)` 回传结果；仅 Android 分支引用/实例化，杜绝跨端 `MissingPluginException`。
+  - **Android**：`AndroidGeetestDialog` 内嵌 `webview_flutter`（精确锁定 `4.14.1`），`loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`，通过 `addJavaScriptChannel('BiListenGeetest')` 以 `window.BiListenGeetest.postMessage(json)` 回传结果；仅 Android 分支引用/实例化，杜绝跨端 `MissingPluginException`。
   - **Windows**：`WindowsGeetestService` 在 `127.0.0.1` 随机端口启动一次性内存 `HttpServer`（HTML 不落盘），`rundll32 url.dll,FileProtocolHandler` 调系统默认浏览器打开，页面加载官方 `gt.0.4.9.js` 并带 `https: true`（极验服务端实测接受 `127.0.0.1` Referer）；回调 `/cb?sid=<随机16字节>&...` 严格校验 `sid` 防本机跨站伪造；**90s 超时或点「暂不验证」立即取消 Timer 并 `server.close()` 关闭端口，绝不 kill 浏览器进程**；成功或取消由内存 HTML 展示结果说明，用户自行关标签即可。
   - 启动分发与测试隔离：`geetest_launcher.dart` 优先查测试注入 `geetestTestOverrideProvider`（测试绝不弹真浏览器/WebView），生产再按 `Platform.isAndroid` / `Platform.isWindows` 分发。
 - **隐私与防孤儿纪律**：密码与短信验证码只存 `TextEditingController`，发起提交后立即清空（失败也不回填）；`Timer.periodic` 60s 重发倒计时在归零与 `dispose` 双重 `cancel`；`_gen` 代数令牌丢弃过期异步；所有 catch 只映射中文安全错误码文案，**绝不拼接异常 `toString()`**（防 Dio 表单参数泄露）。
@@ -200,3 +200,4 @@ dart run tool/smoke_web_login.dart
 14. **Windows 本地 Kotlin 2.x 增量缓存关闭失败（`Could not close incremental caches ... is already registered`）与 SQLite 下载超时**：① 本机首次跑 `flutter build apk` 若在 `:audio_session:compileReleaseKotlin` 报 `Could not close incremental caches ... .tab`，用 `gradlew :audio_session:compileReleaseKotlin --stacktrace` 可见根因是 Kotlin `IncrementalCompilerRunner` 回退 `compileNonIncrementally` 时 `FilePageCache.registerPagedFileStorage` 抛 `Storage ... is already registered`（Kotlin 编译器自身 `caches-jvm` 重复注册 bug，清 `build/<module>` 缓存与 `--stop` daemon 仍会复现）。**解法（不动仓库配置）**：临时备份 `android/gradle.properties` 并追加 `kotlin.incremental=false`，出包后 `finally` 恢复原文件（注意 PowerShell 直接给 `gradlew` 传参时 `'-Pkotlin.incremental=false'` 必须加单引号，否则 `.` 会被 PowerShell 拆断；`ORG_GRADLE_PROJECT_kotlin.incremental` 环境变量映射对该带点 key 实测无效）。② `sqlite3 3.x` 的 native asset hook 默认从 GitHub Releases 直连下载 `libsqlite3.<abi>.android.so`，国内直连常超时（`HttpException`）。若本机代理端口可用（如 `127.0.0.1:7897`），只在当前构建进程临时设置 `HTTP_PROXY`/`HTTPS_PROXY`/`http_proxy`/`https_proxy` 环境变量即可让 Dart `HttpClient` 下载成功（Gradle 需先 `--stop` 旧 daemon 避免旧环境残留），不改系统代理注册表。③ **历史签名不一致提醒（已在阶段 8 解决）**：阶段 8 之前未配 `key.properties` 时 `release` 构建回退使用构建机 `~/.android/debug.keystore`（debug 签名），导致本机（`c21795bb...`）与云机（`bc17aba4...`）签名不同。阶段 8 起已改为优先读取 `android/key.properties` 指向的正式密钥库 `biting-release.jks`（证书指纹 `bc17aba4...`），只要本机 `android/key.properties` 存在，本地与云端包即可互相覆盖安装；若某台新机器没有 `key.properties` 而打出了 debug 签名包，覆盖安装前仍须先核对 `apksigner verify --print-certs`。
 16. **阶段 8 正式签名与 GitHub Release 发版排错备忘**：① `android/app/build.gradle.kts` 解析 `key.properties` 的 `storeFile` 时：绝对路径直接使用，相对路径相对于 `android/`（rootProject）目录解析——建议统一在 `key.properties` 写绝对路径（CI 由 `tool/release_tool.py setup-keystore` 自动写 `$GITHUB_WORKSPACE/android/biting-release.jks` 的绝对路径），避免 Gradle 默认按模块目录 `android/app/` 找相对路径报 `Keystore file not found`。② **密钥私钥绝不通过公网临时下载链接明文传输**：跨机器迁移 keystore 时用 AES-256-CBC 加密 `.jks` 后再传密文，密钥与 IV 走独立通道回本机解密；GitHub Actions Secrets 一律通过已认证的 `gh secret set <NAME>`（stdin 传入）写入，不打印明文密码到终端或日志。③ **正式发版门禁防呆**：`release.yml` 在 tag 触发时会先跑 `check-tag` 校验 `v<x.y.z>` 与 `pubspec.yaml` versionName 一致，并且强制要求 `ANDROID_KEYSTORE_*` Secrets 完整存在（缺失立即失败，绝不静默降级为 debug 签名发正式版）；两次 APK 构建（`--target-platform android-arm64` 与不带参数的 universal 默认构建）产物路径同为 `app-release.apk`，**每次构建后必须立即拷贝改名到独立目录再跑第二次构建**，否则第二次会覆盖第一次产物导致发重包。④ 若误发了需要撤回正式发布的 Release，可在 GitHub Releases 页面删除该 Release 并删除远端 tag（`git push origin :refs/tags/vX.Y.Z`）后修复重发；切勿在正式包已分发后随意换签名密钥（换证书会导致所有老用户无法覆盖安装）。⑤ **`apksigner` 输出格式随 `build-tools` 版本变化**：`36.0.0` 输出 `Signer #1 certificate SHA-256 digest: ...`（`#1` 后空格无冒号），而 `37.0.0`（GitHub runner 最新 build-tools）改为 `V2 Signer: certificate SHA-256 digest: ...`（`V2 Signer` 后带冒号，并按 V1/V2/V3 多行打印）。用正则解析验签指纹时必须兼容两种格式，不能写死 `Signer #1`。⑥ 别名若与常见词同名（如 `biting`）且作为 Secret 存储，GitHub Actions 日志会把所有出现的该词自动打码为 `***`（仅影响日志可读性，不影响实际签名，证书 SHA-256 hex 不受影响）。
 15. **阶段 7 Windows 桌面壳与全局热键调试踩坑**：① `cnativeapi` 的 `skip_platforms` **必须包含全部非 Windows 平台 `[android, ios, linux, macos]`**——只写 `[android, ios]` 时 Linux CI 执行 `flutter test` 也会触发 `cnativeapi` build hook 去找 `gtk+-3.0 / x11 / xi` 开发包报 `Building native assets failed`；`include_modules` 必须保留 `shortcut_manager` 及其传递依赖 `shortcut` 闭包与 `canvas_view`；`hotkey_manager 0.4.x` 请用 `package:hotkey_manager/native.dart` 的 `ShortcutManager.instance.registerWithOptions`（先 `addListener` 监听 `ShortcutActivatedEvent` 再注册，释放时先 `unregisterWithId` 再 `dispose`），注销不彻底会导致热键继续占用（外部试注册报 Win32 错误码 `1409` `ERROR_HOTKEY_ALREADY_REGISTERED` 可用于验证是否真注册成功或退出后是否释放干净）。② Win32 热键窗口是 `HWND_MESSAGE` 下的 message-only 窗口（类名 `NativeApiShortcutManager`），不被普通 `EnumWindows`/`EnumThreadWindows` 枚举；用 C# `FindWindowExW((IntPtr)(-3), IntPtr.Zero, "NativeApiShortcutManager", null)` 时必须显式指定 `[DllImport("user32.dll", CharSet = CharSet.Unicode)]`——默认 `CharSet.Ansi` 会把类名字符串按 ANSI 字节传给 Unicode API 导致返回句柄 0，极易误判「窗口不存在」。③ 当前台运行带反作弊保护的大型网游（如腾讯 ACE 游戏）时，`SendInput`/`keybd_event` 注入的按键会被游戏输入保护隔离而不走全局 `WM_HOTKEY` 路由；这不代表应用热键失效（向热键消息窗口 `PostMessageW(WM_HOTKEY, ...)` 与系统热键表 `1409` 交叉验证即可确认应用链路正常），退出游戏或切回普通桌面后即可用真实键盘按键触发。④ Dart VM Service 在目标对象实例上下文 `evaluate` 查私有字段不如 `getObject` 的 `fields` 可靠（Dart 跨库私有符号受限），读原生 `MenuItem.label` 可直接调 `c.native_menu_item_get_label(nativeHandle)`；PowerShell 函数返回哈希表必须写 `return ,$map` 防止哈希表被拆成键值对流。
+17. **本地 CMake 下载中断残留空壳与残缺缓存导致 Windows 安装阶段报错（更名/清 build 实测）**：① 强杀卡在 `nuget` 下载的 `flutter build windows` 后，`build/windows/x64` 下可能残留 **0 字节空壳 `nuget.exe`**（令 CMake `if(NOT EXISTS ...)` 误判已下载并在 SHA256 校验失败）或残缺 `CMakeCache.txt`（`CMAKE_INSTALL_PREFIX` 停留为默认 `C:/Program Files/<project>`，导致 MSBuild 末尾 `cmake_install.cmake` 报 `MSB3073` / `file cannot create directory: C:/Program Files/...`）。**解法：只删 `CMakeCache.txt` 与 `CMakeFiles` 两个配置缓存（切勿每次整删 `build/windows/x64`，以保留已下好的 mpv `.7z`、`nuget.exe` 和 `packages/`）**，让 Flutter 重新生成干净的 CMake 缓存即可。② 外部预编译包可用 `curl.exe -fL --connect-timeout 10 --max-time 120` 手动下载后**严格核对插件 CMake 写死的官方哈希**再放入 `${CMAKE_BINARY_DIR}`：mpv `20230924` 压缩包 MD5 `cd738e16e2a19626d7cfa48801524f8c`（GitHub 直连被重置时可试镜像 `https://ghproxy.net/<github原始链接>`）、`nuget.exe 5.10.0` SHA256 `852b71cc8c8c2d40d09ea49d321ff56fd2397b9d6ea9f96e532530307bbbafd3`；若 nuget 下载空壳大小为 0 须先删掉再下。WIL / WebView2 两个 `.nupkg` 若本机全局缓存 `C:\Users\<user>\.nuget\packages\` 已有，可用该 `nuget.exe install ... -OutputDirectory build/windows/x64/packages -NonInteractive` 离线秒装。

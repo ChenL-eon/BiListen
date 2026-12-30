@@ -1,15 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/app/biting_app.dart';
-import 'package:biting/src/core/constants/app_info.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/bili_providers.dart';
-import 'package:biting/src/data/library/in_memory_library_service.dart';
-import 'package:biting/src/data/library/library_models.dart';
-import 'package:biting/src/features/library/library_providers.dart';
-import 'package:biting/src/player/playback_providers.dart';
+import 'package:bilisten/src/app/bilisten_app.dart';
+import 'package:bilisten/src/core/constants/app_info.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/bili_providers.dart';
+import 'package:bilisten/src/data/library/in_memory_library_service.dart';
+import 'package:bilisten/src/data/library/library_models.dart';
+import 'package:bilisten/src/features/library/library_providers.dart';
+import 'package:bilisten/src/player/playback_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,7 +84,7 @@ void main() {
           audioHandlerInitProvider.overrideWith((ref) async {}),
           libraryServiceProvider.overrideWithValue(fakeLib),
         ],
-        child: const BiTingApp(),
+        child: const BiListenApp(),
       ),
     );
     await settle(tester, 100);

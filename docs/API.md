@@ -1,4 +1,4 @@
-# API.md — BiTing B 站接口与协议说明
+# API.md — BiListen B 站接口与协议说明
 
 > **权威来源**：BiliPod 开源参考实现（`https://github.com/ChenL-eon/BiliPod`，包 `com.bilipod.app`）+ **2026-12-26 在本机真实接口实测**。
 > 规则：字段、参数、响应结构只能以本文件或用户提供的抓包为准，**禁止编造接口或字段**；新增接口先在本文件登记再写代码。
@@ -218,7 +218,7 @@ String wbiEncode(String value) =>
 | 参数 | 类型 | 值 |
 |---|---|---|
 | `keyword` | string | 搜索词（原样传入，签名时会自动清洗特殊字符；提交 HTTP 时参数同样走 `wbiEncode` 编码后的 query） |
-| `search_type` | string | BiTing 固定传 `video`（v0.1 只搜视频稿件，不做 UP 主搜索） |
+| `search_type` | string | BiListen 固定传 `video`（v0.1 只搜视频稿件，不做 UP 主搜索） |
 | `page` | int/string | 页码，从 `1` 开始 |
 
 - **不传 `page_size`**：BiliPod 实测不传，B 站默认每页 20 条；分页是否还有下一页：`data.numPages > page || result.length >= 20`。
@@ -237,7 +237,7 @@ String wbiEncode(String value) =>
 | `result[].author` | string? | UP 主昵称 |
 | `result[].play` | int? | 播放量 |
 
-- **重要：协议层不做内容过滤**。BiliPod 在 `ContentRepository.search` 里做了「小于 10 分钟过滤」与分类过滤，那是它的播客业务规则。**BiTing 的协议层原样返回全部解析结果，不做时长过滤、不做分区/标题过滤**；过滤如需要应由上层业务显式开关控制，默认全部放行。
+- **重要：协议层不做内容过滤**。BiliPod 在 `ContentRepository.search` 里做了「小于 10 分钟过滤」与分类过滤，那是它的播客业务规则。**BiListen 的协议层原样返回全部解析结果，不做时长过滤、不做分区/标题过滤**；过滤如需要应由上层业务显式开关控制，默认全部放行。
 - **风控包处理流程（必须按此实现）**：
   1. 若响应 `code == 0` 且 `data.v_voucher != null` → 等待 **600ms**，本次请求**临时不携带 `buvid3`**（其他 Cookie 照常携带）重试**一次**；
   2. 重试后仍带 `v_voucher` → 返回业务错误「搜索被风控，请稍后再试」（可映射自定义码 `-1001`），**禁止继续重试**；
@@ -348,7 +348,7 @@ String wbiEncode(String value) =>
 
 ## 5. 收藏与历史（本地存储为主 + 阶段 9A 云端只读）
 
-- **产品约定（对应 PRD 与 AGENTS 铁律 12）**：BiTing 的「本地收藏 / 本地历史」始终是**应用本地功能**（本地 SQLite 存储 `bvid`/`cid`/标题/封面/UP主/时长/收藏或播放时间），**不调用 B 站写收藏接口、不上传本地记录**。
+- **产品约定（对应 PRD 与 AGENTS 铁律 12）**：BiListen 的「本地收藏 / 本地历史」始终是**应用本地功能**（本地 SQLite 存储 `bvid`/`cid`/标题/封面/UP主/时长/收藏或播放时间），**不调用 B 站写收藏接口、不上传本地记录**。
 - **阶段 9A 已落地（2026-12-29 用户拍板）**：资料库新增第 3 个 Tab「云端」，在登录态下**只读**调用以下 3 个接口（全部 GET、路径不含 `/wbi/` 不签名、无需 csrf、由 `BiliClient` 自动携带 `CookieJar` 中的登录 Cookie）。**只在线展示与点击起播，不把云端列表写入本地 SQLite；协议层对 `list`/`medias` 完整解析不按时长/类型丢弃，非视频条目由 UI 显式标注并提示。**
 - **未在客户端实现（仍不做）**：写入 B 站收藏、同步本地收藏到 B 站、删除 B 站云端历史等一切写接口。
 
@@ -410,7 +410,7 @@ String wbiEncode(String value) =>
 ## 8. 待验证 / 待产品确认项（不得臆造）
 
 1. **FLAC / Hi-Res 音质参数与 id 映射【待登录态实测】**：需一个已登录账号的 Cookie，在阶段 2 联调时确认：`playurl` 基线参数下 `dash.audio` 是否会返回 FLAC/Hi-Res 项及其 `id`，是否必须传 `qn` 或附加 `fnval` 位（如 `4048` 等候选值——**仅是候选假设，必须实测验证后才能写入正式映射**）。验证前 `AudioQuality.flac / hiRes` 若匹配不到 `dash.audio` 中对应项，一律降级到当前可用最高 `bandwidth`。
-2. **搜索范围【已于 2026-12-27 拍板】**：音频区 au 接口已停运，UP 主搜索 v0.1 暂不开发；BiTing v0.1 搜索入口唯一且固定为 `search_type=video`（2.1 节）。
+2. **搜索范围【已于 2026-12-27 拍板】**：音频区 au 接口已停运，UP 主搜索 v0.1 暂不开发；BiListen v0.1 搜索入口唯一且固定为 `search_type=video`（2.1 节）。
 3. **云端收藏夹 / 云端历史线上登录态实测【匿名部分已线上实测通过，账号登录态待用户亲手验收】**：
    - **已线上实测通过（2026-12-29 匿名只读）**：游客 buvid 暖机后，`list-all`（`up_mid=36081646`）匿名返回 `code=0` 共 18 个收藏夹，`id`≠`fid` 验证属实；`resource/list`（`media_id=90917946`）匿名返回 `code=0`，`has_more`（bool）、`duration`（int 秒）、`type`（int）、`cover`（`http://`）、`upper.name` 与 `bvid` 全部经项目 `BiliClient` + `CloudLibraryRepository` 真实解析正确（对应 fixture `cloud_fav_resource_online.json`）；`history/cursor` 匿名返回 `code=-101` 正确提示「账号未登录」。
    - **未执行项（如实标注）**：真实账号 `SESSDATA` 下的**自己的全部收藏夹（含私密收藏夹）可见性、登录后收藏夹详情翻页、云端历史 `cursor` 游标分页与 `progress` 断点续播**尚未在阶段 9A 本轮做线上登录态联调，留待用户扫码登录后实机验收，不写成已通过。
@@ -419,23 +419,23 @@ String wbiEncode(String value) =>
 
 ## 9. 二期 9B：Windows 原生 SMTC 接口契约与实机验收记录（本地实测，2026-12-29）
 
-### 9.1 原生与 FFI 契约（`windows/biting_smtc/biting_smtc.cpp` ↔ `native_smtc_bridge.dart`）
-- 交付物：自研 C++/WinRT 动态库 `biting_smtc.dll`（CMake 独立 SHARED target `biting_smtc`，链接 `WindowsApp.lib` 与 `ole32`，C++20 + `/EHsc`，**零新增 pub 依赖**，Dart 侧仅用内置 `dart:ffi` + 系统 `msvcrt.dll` 的 `malloc/free` 成对分配释放 UTF-8 缓冲，不依赖未授权的 `package:ffi`）。
+### 9.1 原生与 FFI 契约（`windows/bilisten_smtc/bilisten_smtc.cpp` ↔ `native_smtc_bridge.dart`）
+- 交付物：自研 C++/WinRT 动态库 `bilisten_smtc.dll`（CMake 独立 SHARED target `bilisten_smtc`，链接 `WindowsApp.lib` 与 `ole32`，C++20 + `/EHsc`，**零新增 pub 依赖**，Dart 侧仅用内置 `dart:ffi` + 系统 `msvcrt.dll` 的 `malloc/free` 成对分配释放 UTF-8 缓冲，不依赖未授权的 `package:ffi`）。
 - 线程与 COM 模型：
-  - 通过 `ISystemMediaTransportControlsInterop::GetForWindow(hwnd, IID_ISystemMediaTransportControls, ...)` 绑定 BiTing 主窗口 HWND（Win32 桌面无 UWP CoreWindow，不能用 `GetForCurrentView`）；
+  - 通过 `ISystemMediaTransportControlsInterop::GetForWindow(hwnd, IID_ISystemMediaTransportControls, ...)` 绑定 BiListen 主窗口 HWND（Win32 桌面无 UWP CoreWindow，不能用 `GetForCurrentView`）；
   - 所有 WinRT 对象仅在专用 STA 工作线程创建和操作，线程运行标准消息泵（`MsgWaitForMultipleObjects` + `PeekMessage`），下行 FFI 仅拷贝参数进 mutex 保护的队列立即返回；
   - 上行 WinRT 事件回调只写整数事件码进内存队列，Dart `Timer.periodic`（默认 200ms）主动轮询拉取，**绝不在非 Dart 线程执行 FFI 回调**；
-  - `biting_smtc_stop()` 幂等置停、唤醒并 `join` 工作线程、注销订阅、释放 SMTC 对象并 `RoUninitialize`/`CoUninitialize` 平衡公寓初始化。
+  - `bilisten_smtc_stop()` 幂等置停、唤醒并 `join` 工作线程、注销订阅、释放 SMTC 对象并 `RoUninitialize`/`CoUninitialize` 平衡公寓初始化。
 - 导出函数（纯 C ABI，`extern "C"`）：
-  - `uint32_t biting_smtc_start(int64_t hwnd)`：启动工作线程并异步初始化 SMTC（幂等）；
-  - `uint32_t biting_smtc_set_enabled(int32_t enabled)`：开启/暂停上行事件与面板展示；关闭时置 `MediaPlaybackStatus::Stopped` 并清理显示状态，使系统会话从会话列表关闭；
-  - `void biting_smtc_set_metadata(const char* title, const char* artist, const char* coverUrl, int64_t durationMs, int32_t canNext, int32_t canPrevious, const char* coverPath)`：更新标题、UP 主（Artist）、封面与前后曲按钮可用性。**只更新元数据，不写 `TimelineProperties`**（防止补封面/补标题把播放位置清零）；封面优先用本地文件 `StorageFile::GetFileFromPathAsync` + `RandomAccessStreamReference::CreateFromFile`，失败回退 `CreateFromUri(coverUrl)`；
-  - `void biting_smtc_set_playback(int32_t statusCode, int64_t positionMs, int64_t durationMs)`：更新 `PlaybackStatus` 与 `TimelineProperties`（`statusCode`：`1`=Playing、`2`=Paused、`0`/其它=Stopped；`positionMs`、`durationMs` 单位毫秒，内部乘 10000 转 WinRT 100ns tick）；
-  - `int32_t biting_smtc_poll_event(int64_t* outValue)`：非阻塞弹出一个事件，返回 `0` 表示空队列；返回非零 `code` 时 `*outValue` 为附加值：
+  - `uint32_t bilisten_smtc_start(int64_t hwnd)`：启动工作线程并异步初始化 SMTC（幂等）；
+  - `uint32_t bilisten_smtc_set_enabled(int32_t enabled)`：开启/暂停上行事件与面板展示；关闭时置 `MediaPlaybackStatus::Stopped` 并清理显示状态，使系统会话从会话列表关闭；
+  - `void bilisten_smtc_set_metadata(const char* title, const char* artist, const char* coverUrl, int64_t durationMs, int32_t canNext, int32_t canPrevious, const char* coverPath)`：更新标题、UP 主（Artist）、封面与前后曲按钮可用性。**只更新元数据，不写 `TimelineProperties`**（防止补封面/补标题把播放位置清零）；封面优先用本地文件 `StorageFile::GetFileFromPathAsync` + `RandomAccessStreamReference::CreateFromFile`，失败回退 `CreateFromUri(coverUrl)`；
+  - `void bilisten_smtc_set_playback(int32_t statusCode, int64_t positionMs, int64_t durationMs)`：更新 `PlaybackStatus` 与 `TimelineProperties`（`statusCode`：`1`=Playing、`2`=Paused、`0`/其它=Stopped；`positionMs`、`durationMs` 单位毫秒，内部乘 10000 转 WinRT 100ns tick）；
+  - `int32_t bilisten_smtc_poll_event(int64_t* outValue)`：非阻塞弹出一个事件，返回 `0` 表示空队列；返回非零 `code` 时 `*outValue` 为附加值：
     - `1` Play、`2` Pause、`3` Next、`4` Previous、`5` Stop（对应 `PlaybackStatusChanged` 按钮事件与 `ButtonPressed`）；
     - `6` Seek：`outValue` 为目标毫秒（C++ 合并连续拖动产生的尾部多个 Seek，只派发最终落点，避免播放引擎抖动）；
     - `7` 初始化结果：`outValue == 0` 表示 SMTC 成功获取，非 0 为 HRESULT 错误码。
-  - `void biting_smtc_stop()`：幂等停止并 join 工作线程、销毁 SMTC 会话。
+  - `void bilisten_smtc_stop()`：幂等停止并 join 工作线程、销毁 SMTC 会话。
 
 ### 9.2 Dart 策略层契约（`lib/src/desktop/smtc/`）
 - `SmtcBridge`（纯 Dart 抽象）与 `NoopSmtcBridge`（`const` 构造）：测试与 Android / 非桌面环境使用 Noop；`NativeSmtcBridge.tryOpen()` 仅在 `Platform.isWindows && FLUTTER_TEST != 'true'` 时实例化（`desktop_shell_providers.dart`），DLL 缺失安全回退 Noop。
@@ -454,21 +454,21 @@ String wbiEncode(String value) =>
 - 验收工具：独立编译的 C++/WinRT 外部探针 `smtc_probe.exe`（位于 `.refs/win_acceptance/` 临时目录、gitignore 不入库；使用 `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()` 枚举系统真实会话、读取元数据/时间线并真实打开封面流读字节魔数，支持 `TryPlayAsync/TryPauseAsync/TrySkipNextAsync/TrySkipPreviousAsync/TryChangePlaybackPositionAsync` 模拟系统面板按键与拖动）。
 - **状态枚举实测说明**：探针读到的 `GlobalSystemMediaTransportControlsSessionPlaybackInfo.PlaybackStatus` 数值实测 **Playing = 4、Paused = 5**（与 `MediaPlaybackStatus` 枚举数值不同，与 `IsPlayEnabled`/`IsPauseEnabled` 互斥翻转交叉验证一致），勿误判为常量宏混用。
 - 实测通过项（全部实机执行）：
-  - **元数据与封面流**：起播后 `ID=biting.exe`，`TITLE=夜に駆ける - From THE FIRST TAKE - YOASOBI` / `Video_1793868048939_667第2版`，`ARTIST` 正确；封面 `THUMB=BYTES(412098, JPEG, FF D8 FF E0 ...)` 与 `BYTES(359794, JPEG, ...)` 真实可读，切歌后封面流随曲目精准切换；
+  - **元数据与封面流**：起播后 `ID=bilisten.exe`，`TITLE=夜に駆ける - From THE FIRST TAKE - YOASOBI` / `Video_1793868048939_667第2版`，`ARTIST` 正确；封面 `THUMB=BYTES(412098, JPEG, FF D8 FF E0 ...)` 与 `BYTES(359794, JPEG, ...)` 真实可读，切歌后封面流随曲目精准切换；
   - **真实分集时长**：第 1 首 `EndMs=248546`（≈4:08 分集真实时长，非整稿 11732s）、第 2 首 `EndMs=159957`；首帧估值修正后 SMTC 时间线自动更新为真实时长；
   - **SMTC 面板反向控制**：系统 `TryPauseAsync` → 播放器暂停且间隔 2s 两次读取 `PosMs` 保持不变；`TryChangePlaybackPositionAsync(20000ms)` → `PosMs=20000` 精确落点；`TryPlayAsync` → 恢复播放；`TrySkipNextAsync` / `TrySkipPreviousAsync` → 在多首队列中真实切换至另一首/切回原曲并更新标题与封面；
   - **物理媒体键互斥**：SMTC 确认接管后发送物理扫描码 `VK_MEDIA_PLAY_PAUSE (0xB3)` 两次，依次精确单次切换 `Playing → Paused → Playing`（无 App 热键抢触发导致的双跳）；
-  - **设置页 SMTC 开关实窗点击**：关闭开关后探针 `TOTAL_SESSIONS=0`（BiTing 系统会话释放消失），再发物理媒体键由 App 原有全局媒体键热键成功接管单次暂停；重开开关后 `TOTAL_SESSIONS=1` 恢复，标题、封面、当前暂停态正确同步；
-  - **托盘与退出清理**：真实鼠标点击标题栏 X 后窗口隐藏（`IsWindowVisible=False`）、进程继续驻留、音频与 SMTC 播放不中断；外部直接 `WM_CLOSE`（不可取消关闭路径）后 `biting.exe` 进程数为 0、`TOTAL_SESSIONS=0`、无任何残留 `smtc`/`biting` 孤儿进程。
+  - **设置页 SMTC 开关实窗点击**：关闭开关后探针 `TOTAL_SESSIONS=0`（BiListen 系统会话释放消失），再发物理媒体键由 App 原有全局媒体键热键成功接管单次暂停；重开开关后 `TOTAL_SESSIONS=1` 恢复，标题、封面、当前暂停态正确同步；
+  - **托盘与退出清理**：真实鼠标点击标题栏 X 后窗口隐藏（`IsWindowVisible=False`）、进程继续驻留、音频与 SMTC 播放不中断；外部直接 `WM_CLOSE`（不可取消关闭路径）后 `bilisten.exe` 进程数为 0、`TOTAL_SESSIONS=0`、无任何残留 `smtc`/`biting` 孤儿进程。
 - **未执行项（按验收诚信铁律如实标注）**：
-  - 用户在本机 Win11 定制 XAML 任务栏上用鼠标亲手右键点击托盘图标并点「退出 BiTing」菜单项的物理点击动作未自动执行（`ToolbarWindow32` 不存在于该定制任务栏）；其内部 `quitApplication()` 调用的 `_cleanupResourcesBeforeExit()` 与原生 `requestClose/postNativeCloseMessage` 清理路径已在退出测试中验证进程退出与 SMTC 会话清零。留待用户亲手右键托盘点一次「退出 BiTing」做最终手感确认。
-  - 本机尚未做干净 Windows 全新解压 CI 绿色包的双击启动体验（本地已用临时 zip 通过 `release_tool.py verify-win-zip` 包含 `biting_smtc.dll` 校验）；远端 CI / Build Windows 因遵守「未经确认不 push」尚未触发。
+  - 用户在本机 Win11 定制 XAML 任务栏上用鼠标亲手右键点击托盘图标并点「退出 BiListen」菜单项的物理点击动作未自动执行（`ToolbarWindow32` 不存在于该定制任务栏）；其内部 `quitApplication()` 调用的 `_cleanupResourcesBeforeExit()` 与原生 `requestClose/postNativeCloseMessage` 清理路径已在退出测试中验证进程退出与 SMTC 会话清零。留待用户亲手右键托盘点一次「退出 BiListen」做最终手感确认。
+  - 本机尚未做干净 Windows 全新解压 CI 绿色包的双击启动体验（本地已用临时 zip 通过 `release_tool.py verify-win-zip` 包含 `bilisten_smtc.dll` 校验）；远端 CI / Build Windows 因遵守「未经确认不 push」尚未触发。
 
 ---
 
 ## 10. 二期 9C：歌词展示与 Windows 桌面悬浮歌词契约（2026-12-29 实现与实测）
 
-> **边界铁律**：歌词仅拉取**歌词文本与元信息**，绝不下载或播放任何第三方音频，BiTing 播放音频 100% 来自 B 站 `playurl`；歌词是**行级 LRC**（不做逐字卡拉 OK 时间戳）；Android 不做系统级悬浮窗。本阶段**零新增 pub 依赖**。
+> **边界铁律**：歌词仅拉取**歌词文本与元信息**，绝不下载或播放任何第三方音频，BiListen 播放音频 100% 来自 B 站 `playurl`；歌词是**行级 LRC**（不做逐字卡拉 OK 时间戳）；Android 不做系统级悬浮窗。本阶段**零新增 pub 依赖**。
 
 ### 10.1 B 站 CC / AI 字幕接口（经 `BiliClient`，仅登录态尝试）
 
@@ -508,26 +508,26 @@ String wbiEncode(String value) =>
   - **手动匹配记忆（仅本地）**：持久化于 `shared_preferences` 键 `biting.lyrics.manual_matches`（JSON map：`"bvid:cid"` → `{songId, name, artist}`，最多保留 **200** 条，淘汰最旧；不含 Cookie、不上传）。手动选择候选后立即拉歌词命中并记忆；「恢复自动匹配」清除该分集记忆与 `_sessionCache[key]` 并强制 `forceRefresh` 重新走自动链路。
 - **联网冒烟**：`dart run tool/smoke_lyrics.dart`（只拉歌词文本，检查清洗/TAKE 版时长优选/普通版匹配/超容差候选护栏/手动记忆命中/网易云零 Cookie 6 项，成功打印 `LYRICS_SMOKE_ALL_PASSED`）。
 
-### 10.3 Windows 桌面悬浮歌词原生 FFI 契约（`windows/biting_lyrics/biting_lyrics.cpp` ↔ `native_desktop_lyrics_bridge.dart`）
+### 10.3 Windows 桌面悬浮歌词原生 FFI 契约（`windows/bilisten_lyrics/bilisten_lyrics.cpp` ↔ `native_desktop_lyrics_bridge.dart`）
 
-- **交付物**：自研 C++ Win32 GDI+ 分层置顶小窗 DLL `biting_lyrics.dll`（CMake `biting_lyrics` SHARED target，C++17 + GDI+ `gdiplus.lib`），纯 C ABI `__stdcall` 导出，**零新增 pub 依赖**，Dart 侧用内置 `dart:ffi` + `msvcrt.dll` 分配释放 UTF-8 参数。
+- **交付物**：自研 C++ Win32 GDI+ 分层置顶小窗 DLL `bilisten_lyrics.dll`（CMake `bilisten_lyrics` SHARED target，C++17 + GDI+ `gdiplus.lib`），纯 C ABI `__stdcall` 导出，**零新增 pub 依赖**，Dart 侧用内置 `dart:ffi` + `msvcrt.dll` 分配释放 UTF-8 参数。
 - **窗口与线程模型（安全无孤儿）**：
   - **全部窗口操作在 Flutter 主平台线程同步执行**（与 Win32 UI 线程一致），无自建工作线程、无自建消息循环、无跨线程 FFI 回调；
-  - 窗口类名 `BiTingDesktopLyricsWindow`，样式 `WS_POPUP`，扩展样式 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（不抢焦点、不出现在 Alt+Tab/任务栏按钮）；基尺寸 `920×116` 像素（按 `fontScale` 80~160% 等比缩放，`920*scale × 116*scale`），圆角分层半透明深绿黑胶囊，绘制当前行 + 下一行。
+  - 窗口类名 `BiListenDesktopLyricsWindow`，样式 `WS_POPUP`，扩展样式 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（不抢焦点、不出现在 Alt+Tab/任务栏按钮）；基尺寸 `920×116` 像素（按 `fontScale` 80~160% 等比缩放，`920*scale × 116*scale`），圆角分层半透明深绿黑胶囊，绘制当前行 + 下一行。
   - **隐藏代理 Owner（Proxy Owner）**：`owner` 不绑主窗 HWND（避免 Win32 在主窗最小化/`SW_HIDE` 进托盘时连带隐藏 owned 窗口清掉 `WS_VISIBLE`），也不留空 owner（避免置顶歌词窗成为 Z 序最前无 owner 可见窗，被 `.NET Process.MainWindowHandle` 误识别为进程主窗）。改为 DLL 内自建一个 `WS_POPUP`、0×0、类名 `Static`、带 `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` 且**从不 `ShowWindow` 的隐藏辅助窗口 `proxyOwner`** 作为歌词窗 owner。
   - `WndProc` 拦截 `WM_SYSCOMMAND` 的 `SC_MINIMIZE` / `SC_MAXIMIZE`（返回 0 不执行默认最小化，防止悬浮窗被系统缩成屏幕角落遗留小条）；拖动结束与鼠标滚轮缩放后调用 `ClampFullyIntoWorkArea` 把整个窗口完整夹取在当前显示器工作区内（滚轮以中心为锚点缩放后重新夹取右/下边缘，防超出屏幕）。
   - 锁定态在扩展样式中置位 `WS_EX_TRANSPARENT`（`0x20`，未锁定 `exStyle=0x08080088`、锁定 `0x080800A8`）实现**真实鼠标穿透**；未锁定时支持按住正文拖动位置、滚轮缩放字号、右上角「锁定」与「关闭」小按钮。
 - **导出函数（FFI 签名）**：
-  - `uint32_t biting_lyrics_show(int64_t ownerHwnd, int64_t x, int64_t y, int32_t fontScalePercent)`：幂等创建窗口（首次创建 `proxyOwner`）并 `SW_SHOWNOACTIVATE` 显示；`fontScalePercent` 合法范围 80~160；返回 `0` 成功、非 0 失败码。`ownerHwnd` 仅兼容保留入参（C++ 内部实际使用 `proxyOwner` 并注释说明原因）。
-  - `void biting_lyrics_update(const char* currentLine, const char* nextLine, int32_t hasLyric)`：更新 UTF-8 当前行/下一行文本与是否有歌词标记并重绘。
-  - `void biting_lyrics_set_locked(int32_t locked)`：设置锁定（鼠标穿透）状态并应用扩展样式与重绘（解锁时清 hover 高亮）。
-  - `void biting_lyrics_set_visible(int32_t visible)`：`SW_SHOWNOACTIVATE` 或 `SW_HIDE` 切换可见性（不销毁窗口）。
-  - `int32_t biting_lyrics_poll_event(int64_t* outValue)`：非阻塞从 mutex 保护的事件队列弹出一个 `(code, value)`，空队列返回 `0` 且 `*outValue=0`。事件码：
+  - `uint32_t bilisten_lyrics_show(int64_t ownerHwnd, int64_t x, int64_t y, int32_t fontScalePercent)`：幂等创建窗口（首次创建 `proxyOwner`）并 `SW_SHOWNOACTIVATE` 显示；`fontScalePercent` 合法范围 80~160；返回 `0` 成功、非 0 失败码。`ownerHwnd` 仅兼容保留入参（C++ 内部实际使用 `proxyOwner` 并注释说明原因）。
+  - `void bilisten_lyrics_update(const char* currentLine, const char* nextLine, int32_t hasLyric)`：更新 UTF-8 当前行/下一行文本与是否有歌词标记并重绘。
+  - `void bilisten_lyrics_set_locked(int32_t locked)`：设置锁定（鼠标穿透）状态并应用扩展样式与重绘（解锁时清 hover 高亮）。
+  - `void bilisten_lyrics_set_visible(int32_t visible)`：`SW_SHOWNOACTIVATE` 或 `SW_HIDE` 切换可见性（不销毁窗口）。
+  - `int32_t bilisten_lyrics_poll_event(int64_t* outValue)`：非阻塞从 mutex 保护的事件队列弹出一个 `(code, value)`，空队列返回 `0` 且 `*outValue=0`。事件码：
     - `1`（`kEvtCloseRequested`）：用户点了原生窗「关闭」按钮（`outValue=0`）→ Dart `setEnabled(false)` 并同步持久化 `lyrics_enabled=false`、刷新歌词面板/设置页开关 UI；
     - `2`（`kEvtLockRequested`）：用户点了原生窗「锁定」按钮（`outValue=1`）→ Dart `setLocked(true)` 并同步持久化与 UI；
     - `3`（`kEvtPlacementChanged`）：用户拖动窗口结束或滚轮缩放完成（`outValue` 为缩放百分比或 0）→ Dart 统一调用 `getBounds()` 读取真实窗口矩形与字号并持久化。
-  - `uint32_t biting_lyrics_get_bounds(int64_t* outX, int64_t* outY, int32_t* outScale)`：读取当前屏幕左上角 `(x, y)` 与字号百分比，返回 `1` 成功、`0` 窗口未创建。
-  - `void biting_lyrics_destroy()`：先将全局 `g_state.hwnd` 与 `g_state.proxyOwner` 置空（防 `WM_DESTROY` 重入），再依次 `DestroyWindow` 歌词窗与 `proxyOwner` 并清空事件队列（GDI+ token 进程级只启动一次不在此 Shutdown，避免局部 GDI+ 对象析构顺序问题）；幂等，App 退出时歌词窗与代理窗口全部销毁，**零孤儿窗口/进程**。
+  - `uint32_t bilisten_lyrics_get_bounds(int64_t* outX, int64_t* outY, int32_t* outScale)`：读取当前屏幕左上角 `(x, y)` 与字号百分比，返回 `1` 成功、`0` 窗口未创建。
+  - `void bilisten_lyrics_destroy()`：先将全局 `g_state.hwnd` 与 `g_state.proxyOwner` 置空（防 `WM_DESTROY` 重入），再依次 `DestroyWindow` 歌词窗与 `proxyOwner` 并清空事件队列（GDI+ token 进程级只启动一次不在此 Shutdown，避免局部 GDI+ 对象析构顺序问题）；幂等，App 退出时歌词窗与代理窗口全部销毁，**零孤儿窗口/进程**。
 - **持久化与解锁路径**（`shared_preferences`，JSON 键带 `flutter.` 前缀）：
   - `biting.desktop.lyrics_enabled`（bool，默认 `false`）、`biting.desktop.lyrics_locked`（bool，默认 `false`）、`biting.desktop.lyrics_window_x` / `biting.desktop.lyrics_window_y`（int 屏幕像素）、`biting.desktop.lyrics_font_scale`（int，默认 100，80~160）。
   - 锁定穿透态下**三条独立解锁路径**：① 设置页「锁定桌面歌词（鼠标穿透）」开关（`settings_desktop_lyrics_lock_switch`）；② 系统托盘右键「解锁桌面歌词（鼠标穿透中）」（未开启时点击会先开启再切换锁定，保证必有可见反馈）；③ 全屏播放页歌词面板右上角解锁图标（`lyric_desktop_lock_button`）。
@@ -599,7 +599,7 @@ String wbiEncode(String value) =>
 - **关键强制约束：`product: 'bind'` + `captchaObj.appendTo('#gt_mount')`（2026-12-30 CDP 抓包与实机验证根因）**：B 站该 `gt`（`ac597a4506fee079629df5d8b66dd4fe`）在极验 `gettype.php` **固定下发无感优先组件 `fullpage.9.2.0-guwyxh.js`**（即便传 `new_captcha: false` 服务端仍下发 `fullpage`）。若使用 `product: 'popup'` 或不调用 `appendTo` 挂载容器，`verify()` 会完全空转（极验内部 DOM 数 `geetestElCount = 0`、不弹浮层也不发二次请求）。必须在 `initGeetest` 回调首行先执行 `captchaObj.appendTo('#gt_mount')`（DOM 内置 `<div id="gt_mount">`），之后无感优先流程才能正常工作：**信誉通过时直接无感 `onSuccess` 不弹窗；风控需要二次验证时自动弹出极验官方浮层（滑块拼图或汉字点选，由极验服务端动态决定，如 `click.3.1.2.js` 点选，绝不逆向或干预）**。
 - 实例回调：`onReady`（启用底部「开始安全验证」按钮，并在 `setTimeout 300ms` 自动调用一次 `captchaObj.verify()` 实现无感优先/自动弹出验证浮层；按钮点击处理器亦调 `verify()` 供用户手动重试，验证浮层为极验 DOM 浮层不受 `window.open` 拦截影响）、`onSuccess`（读取 `captchaObj.getValidate()` 的 `geetest_validate` 与 `geetest_seccode`）、`onError`（显示错误并恢复重试按钮）、`onClose`（用户点掉浮层 `×` 时仅恢复状态文案与「重新安全验证」按钮可点，**不立即回传 cancel**，防止极验内部切换验证类型时误杀会话；用户明确放弃走卡片底部「暂不验证」链接回传 `{type: 'cancel'}` 并渲染完成提示）。`challenge` 提交给 B 站时用 `captcha` 接口下发的 `data.geetest.challenge`。
 - Referer 限制实测：`https://api.geetest.com/get.php?gt=...&challenge=...` 分别以 `Referer: http://127.0.0.1:<port>/`、`http://localhost:<port>/`、`https://passport.bilibili.com/login`（各自 fresh challenge、同网络路径）请求均返回 JSONP `({ "status": "success", "data": ... })`（~150ms）→ **极验服务端不限制 `127.0.0.1` / `localhost` 本地页 Referer**。
-- **Android 形态（`webview_flutter` 4.14.1）**：独立 `AndroidGeetestDialog`（StatefulWidget）在 `initState` 内才 `WebViewController()` → `setJavaScriptMode(JavaScriptMode.unrestricted)` → `addJavaScriptChannel('BiTingGeetest', onMessageReceived: ...)`（Android 原生 Java 类仅暴露 `postMessage(String)`，JS 调 `window.BiTingGeetest.postMessage(jsonString)`）→ `setNavigationDelegate` → `loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`。只在 `Platform.isAndroid && Platform.environment['FLUTTER_TEST'] != 'true'` 且用户主动触发滑块时 `showDialog` 挂载，`WebViewWidget(controller: controller)` 展示，支持对话框内「关闭滑块」退出；滑块结果通过 `Navigator.pop` 返回发起页。
+- **Android 形态（`webview_flutter` 4.14.1）**：独立 `AndroidGeetestDialog`（StatefulWidget）在 `initState` 内才 `WebViewController()` → `setJavaScriptMode(JavaScriptMode.unrestricted)` → `addJavaScriptChannel('BiListenGeetest', onMessageReceived: ...)`（Android 原生 Java 类仅暴露 `postMessage(String)`，JS 调 `window.BiListenGeetest.postMessage(jsonString)`）→ `setNavigationDelegate` → `loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')`。只在 `Platform.isAndroid && Platform.environment['FLUTTER_TEST'] != 'true'` 且用户主动触发滑块时 `showDialog` 挂载，`WebViewWidget(controller: controller)` 展示，支持对话框内「关闭滑块」退出；滑块结果通过 `Navigator.pop` 返回发起页。
 - **Windows 形态（2026-12-30 起优先软件内嵌，零 `url_launcher` 依赖、内存临时页不落文件）**：
   - **默认软件内嵌弹窗（`webview_win_floating` 3.0.4，`WinWebViewController`）**：`launchGeetest` 在 `Platform.isWindows && FLUTTER_TEST != 'true'` 分支弹出 `WindowsGeetestDialog`。页面仍由 `WindowsGeetestService` 绑定 `127.0.0.1` 随机端口回环提供（保证 Referer 为已实测通过的 `http://127.0.0.1:<port>/`，且 `/cb` 回传与 `sid` 防伪逻辑与单测完全复用），但通过 `start(..., openUrlOverride: ...)` 将 URL 交给**内嵌 `WinWebViewController.loadRequest` 加载而不调用浏览器**。内嵌就绪前显示 Flutter Loading，就绪后挂载 `WinWebViewWidget`（禁用状态栏/缩放/默认右键菜单，关闭左下 URL 预览）；因原生 WebView2 控件渲染在 Flutter 上层，「关闭滑块」（顶部）与「暂不验证」（底部）按钮均放在 WebView 矩形之外随时可点，极验官方滑块/点选浮层在 WebView 内部弹出。协调逻辑抽为纯 Dart `WindowsInlineGeetestSession`：**内嵌初始化 12s 超时/异常或内嵌页加载失败时自动回退下述系统浏览器方案**；用户主动关闭/「暂不验证」/超时/成功均原样返回，绝不二次弹浏览器。
   - **回退方案（系统浏览器回环）**：内嵌不可用时回退到原方案——`HttpServer.bind(InternetAddress.loopbackIPv4, 0)` 监听随机端口，`GET /` 返回内存 HTML（含官方 `gt.0.4.9.js` 与一次性防伪 `sid`），通过 `Process.run('rundll32', ['url.dll,FileProtocolHandler', ...])` 调系统默认浏览器打开，绝不 `taskkill` 浏览器进程。

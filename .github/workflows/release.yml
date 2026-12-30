@@ -93,20 +93,20 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64
           mkdir -p out-apk
-          cp build/app/outputs/flutter-apk/app-release.apk "out-apk/BiTing-${PKG_VERSION}-android-arm64.apk"
-          python3 tool/release_tool.py verify-apk "out-apk/BiTing-${PKG_VERSION}-android-arm64.apk" --mode arm64
+          cp build/app/outputs/flutter-apk/app-release.apk "out-apk/BiListen-${PKG_VERSION}-android-arm64.apk"
+          python3 tool/release_tool.py verify-apk "out-apk/BiListen-${PKG_VERSION}-android-arm64.apk" --mode arm64
 
       - name: Build universal signed APK and verify immediately
         run: |
           flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk "out-apk/BiTing-${PKG_VERSION}-android-universal.apk"
-          python3 tool/release_tool.py verify-apk "out-apk/BiTing-${PKG_VERSION}-android-universal.apk" --mode universal
+          cp build/app/outputs/flutter-apk/app-release.apk "out-apk/BiListen-${PKG_VERSION}-android-universal.apk"
+          python3 tool/release_tool.py verify-apk "out-apk/BiListen-${PKG_VERSION}-android-universal.apk" --mode universal
 
       - name: Verify both APK certificates match official cert
         run: |
           python3 tool/release_tool.py verify-apk-signing \
-            "out-apk/BiTing-${PKG_VERSION}-android-arm64.apk" \
-            "out-apk/BiTing-${PKG_VERSION}-android-universal.apk"
+            "out-apk/BiListen-${PKG_VERSION}-android-arm64.apk" \
+            "out-apk/BiListen-${PKG_VERSION}-android-universal.apk"
 
       - name: Upload Android test/release packages for publish job
         uses: actions/upload-artifact@v4
@@ -150,12 +150,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $ver = (python tool/release_tool.py version).Trim()
           $rel = "build/windows/x64/runner/Release"
-          foreach ($f in @("$rel/biting.exe", "$rel/cnativeapi.dll", "$rel/libmpv-2.dll", "$rel/biting_smtc.dll", "$rel/biting_lyrics.dll", "$rel/data/app.so", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")) {
+          foreach ($f in @("$rel/bilisten.exe", "$rel/cnativeapi.dll", "$rel/libmpv-2.dll", "$rel/bilisten_smtc.dll", "$rel/bilisten_lyrics.dll", "$rel/data/app.so", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")) {
             if (-not (Test-Path $f)) { Write-Error "Missing build output: $f"; exit 1 }
           }
           Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force
           New-Item -ItemType Directory -Force -Path "out-win" | Out-Null
-          $zipName = "BiTing-$ver-windows-x64.zip"
+          $zipName = "BiListen-$ver-windows-x64.zip"
           $zipFull = Join-Path (Resolve-Path "out-win").Path $zipName
           $relFull = (Resolve-Path $rel).Path
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -206,6 +206,6 @@ jobs:
             gh release upload "$TAG" dist/*.apk dist/*.zip dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file dist/release_body.md --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" dist/*.apk dist/*.zip dist/SHA256SUMS.txt --title "BiTing $TAG" --notes-file dist/release_body.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --verify-tag
+            gh release create "$TAG" dist/*.apk dist/*.zip dist/SHA256SUMS.txt --title "BiListen $TAG" --notes-file dist/release_body.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --verify-tag
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,url,assets

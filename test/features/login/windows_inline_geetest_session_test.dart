@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/data/bili/web_login_repository.dart';
-import 'package:biting/src/features/login/geetest/geetest_bridge.dart';
-import 'package:biting/src/features/login/geetest/windows_inline_geetest_session.dart';
-import 'package:biting/src/features/login/geetest/windows_loopback_geetest.dart';
+import 'package:bilisten/src/data/bili/web_login_repository.dart';
+import 'package:bilisten/src/features/login/geetest/geetest_bridge.dart';
+import 'package:bilisten/src/features/login/geetest/windows_inline_geetest_session.dart';
+import 'package:bilisten/src/features/login/geetest/windows_loopback_geetest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _challenge = GeetestChallenge(

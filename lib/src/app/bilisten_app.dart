@@ -10,8 +10,8 @@ import '../features/player/lyrics_providers.dart';
 import 'stage2_home_page.dart';
 
 /// 应用根组件。
-class BiTingApp extends ConsumerWidget {
-  const BiTingApp({super.key});
+class BiListenApp extends ConsumerWidget {
+  const BiListenApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

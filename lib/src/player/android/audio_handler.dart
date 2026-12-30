@@ -8,8 +8,8 @@ import '../playback_service.dart';
 ///
 /// 注意命名冲突隔离：audio_service 的 PlaybackState 一律用 `svc.` 前缀，
 /// 项目自身的 PlaybackState 是业务状态。
-class BitingAudioHandler extends svc.BaseAudioHandler {
-  BitingAudioHandler(this._service) {
+class BiListenAudioHandler extends svc.BaseAudioHandler {
+  BiListenAudioHandler(this._service) {
     _sub = _service.stateStream.listen(_publish);
     _publish(_service.currentState);
   }
@@ -30,7 +30,7 @@ class BitingAudioHandler extends svc.BaseAudioHandler {
       id: track.key,
       title: track.displayTitle.isEmpty ? '未命名音频' : track.displayTitle,
       artist: track.upName ?? '哔哩哔哩',
-      album: 'BiTing',
+      album: 'BiListen',
       duration: duration > Duration.zero
           ? duration
           : Duration(seconds: track.durationSec),

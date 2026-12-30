@@ -183,7 +183,7 @@ class SettingsPage extends ConsumerWidget {
                           ),
                           title: Text('应用与包名'),
                           subtitle: Text(
-                            '${AppInfo.appName}（Android：com.biting.app）',
+                            '${AppInfo.appName}（Android：com.bilisten.app）',
                           ),
                         ),
                         const ListTile(
@@ -241,7 +241,7 @@ class SettingsPage extends ConsumerWidget {
                             key: const Key('settings_close_to_tray_switch'),
                             title: const Text('关闭按钮最小化到托盘'),
                             subtitle: const Text(
-                              '点击右上角 × 隐藏到系统托盘继续运行；在托盘右键菜单选择「退出 BiTing」可彻底退出。',
+                              '点击右上角 × 隐藏到系统托盘继续运行；在托盘右键菜单选择「退出 BiListen」可彻底退出。',
                               style: TextStyle(
                                 color: AppTokens.textSecondary,
                                 fontSize: 12.5,

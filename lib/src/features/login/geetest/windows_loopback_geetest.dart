@@ -229,7 +229,9 @@ class _LoopbackGeetestSession {
         req.response.write(
           buildLoopbackPlainResultHtml(
             result.isSuccess ? '验证已完成' : '验证已结束',
-            result.isSuccess ? '请回到 BiTing 窗口继续登录操作。' : '可回到 BiTing 窗口重新发起验证。',
+            result.isSuccess
+                ? '请回到 BiListen 窗口继续登录操作。'
+                : '可回到 BiListen 窗口重新发起验证。',
           ),
         );
         try {

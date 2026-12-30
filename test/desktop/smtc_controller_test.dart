@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:biting/src/desktop/smtc/smtc_bridge.dart';
-import 'package:biting/src/desktop/smtc/smtc_controller.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/desktop/smtc/smtc_bridge.dart';
+import 'package:bilisten/src/desktop/smtc/smtc_controller.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeSmtcBridge implements SmtcBridge {

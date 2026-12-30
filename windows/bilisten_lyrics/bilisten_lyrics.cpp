@@ -7,7 +7,7 @@
 // - WS_EX_TOOLWINDOW：不在任务栏与 Alt+Tab 列表产生多余图标。
 // - 锁定态设置 WS_EX_TRANSPARENT 且 WM_NCHITTEST 返回 HTTRANSPARENT（双重鼠标穿透）；
 //   解锁由主 App 设置页/播放页歌词面板按钮或系统托盘右键菜单触发（三条解锁路径防锁死）。
-// - biting_lyrics_destroy() 同步 DestroyWindow 并释放 GDI+ 句柄，App 退出时进程与窗口零残留。
+// - bilisten_lyrics_destroy() 同步 DestroyWindow 并释放 GDI+ 句柄，App 退出时进程与窗口零残留。
 
 #include <windows.h>
 #include <windowsx.h>
@@ -26,7 +26,7 @@
 
 namespace {
 
-constexpr wchar_t kWindowClassName[] = L"BiTingDesktopLyricsWindow";
+constexpr wchar_t kWindowClassName[] = L"BiListenDesktopLyricsWindow";
 constexpr int kBaseWidth = 920;
 constexpr int kBaseHeight = 116;
 
@@ -38,7 +38,7 @@ constexpr int kEvtPlacementChanged = 3;
 struct LyricsNativeState {
   HWND hwnd = nullptr;
   HWND proxyOwner = nullptr;
-  std::wstring currentLine = L"BiTing 桌面歌词";
+  std::wstring currentLine = L"BiListen 桌面歌词";
   std::wstring nextLine;
   bool hasLyric = false;
   bool locked = false;
@@ -436,7 +436,7 @@ bool EnsureWindowClassAndGdiplus() {
 
 extern "C" {
 
-__declspec(dllexport) uint32_t __stdcall biting_lyrics_show(
+__declspec(dllexport) uint32_t __stdcall bilisten_lyrics_show(
     int64_t ownerHwnd,
     int64_t x,
     int64_t y,
@@ -496,7 +496,7 @@ __declspec(dllexport) uint32_t __stdcall biting_lyrics_show(
     HWND hwnd = CreateWindowExW(
         exStyle,
         kWindowClassName,
-        L"BiTing Desktop Lyrics",
+        L"BiListen Desktop Lyrics",
         WS_POPUP,
         startX,
         startY,
@@ -530,7 +530,7 @@ __declspec(dllexport) uint32_t __stdcall biting_lyrics_show(
   return 0;
 }
 
-__declspec(dllexport) void __stdcall biting_lyrics_update(
+__declspec(dllexport) void __stdcall bilisten_lyrics_update(
     const char* currentLine,
     const char* nextLine,
     int32_t hasLyric) {
@@ -540,7 +540,7 @@ __declspec(dllexport) void __stdcall biting_lyrics_update(
   RenderLyrics();
 }
 
-__declspec(dllexport) void __stdcall biting_lyrics_set_locked(int32_t locked) {
+__declspec(dllexport) void __stdcall bilisten_lyrics_set_locked(int32_t locked) {
   g_state.locked = (locked != 0);
   if (!g_state.locked) {
     g_state.hover = false;
@@ -549,12 +549,12 @@ __declspec(dllexport) void __stdcall biting_lyrics_set_locked(int32_t locked) {
   RenderLyrics();
 }
 
-__declspec(dllexport) void __stdcall biting_lyrics_set_visible(int32_t visible) {
+__declspec(dllexport) void __stdcall bilisten_lyrics_set_visible(int32_t visible) {
   if (g_state.hwnd == nullptr || !IsWindow(g_state.hwnd)) return;
   ShowWindow(g_state.hwnd, visible != 0 ? SW_SHOWNOACTIVATE : SW_HIDE);
 }
 
-__declspec(dllexport) int32_t __stdcall biting_lyrics_poll_event(int64_t* outValue) {
+__declspec(dllexport) int32_t __stdcall bilisten_lyrics_poll_event(int64_t* outValue) {
   if (outValue != nullptr) *outValue = 0;
   std::lock_guard<std::mutex> lock(g_state.eventMutex);
   if (g_state.events.empty()) return 0;
@@ -564,7 +564,7 @@ __declspec(dllexport) int32_t __stdcall biting_lyrics_poll_event(int64_t* outVal
   return front.first;
 }
 
-__declspec(dllexport) uint32_t __stdcall biting_lyrics_get_bounds(
+__declspec(dllexport) uint32_t __stdcall bilisten_lyrics_get_bounds(
     int64_t* outX,
     int64_t* outY,
     int32_t* outScale) {
@@ -579,7 +579,7 @@ __declspec(dllexport) uint32_t __stdcall biting_lyrics_get_bounds(
   return 1;
 }
 
-__declspec(dllexport) void __stdcall biting_lyrics_destroy() {
+__declspec(dllexport) void __stdcall bilisten_lyrics_destroy() {
   if (g_state.hwnd != nullptr) {
     HWND h = g_state.hwnd;
     g_state.hwnd = nullptr;

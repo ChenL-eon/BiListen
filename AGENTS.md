@@ -5,14 +5,14 @@
 
 ## 1. 项目是什么
 
-跨端音乐播放器 **BiTing**（Android + Windows），**播放源来自哔哩哔哩**（稿件视频的音频流，音频区 au 接口已停运）。
+跨端音乐播放器 **BiListen**（Android + Windows），**播放源来自哔哩哔哩**（稿件视频的音频流，音频区 au 接口已停运）。
 技术栈：**Flutter + Dart**。一个工程同时产出 Android APK 与 Windows 桌面程序。
 
-固定标识（阶段 1 已建立，不得更改）：
+固定标识（原 `BiTing` / `biting` / `com.biting.app` 已于 2026-12-30 经项目所有者拍板更名为以下值，之后不得擅自更改）：
 
-- Dart 包名：`biting`
-- Android `namespace` / `applicationId`：`com.biting.app`
-- 应用显示名：`BiTing`
+- Dart 包名：`bilisten`
+- Android `namespace` / `applicationId`：`com.bilisten.app`
+- 应用显示名：`BiListen`
 - 参考实现：BiliPod（`https://github.com/ChenL-eon/BiliPod`）——**只参考接口字段与风控经验，不照搬其播客内容过滤规则**（密码/短信登录的极验验证必须走官方 `gt.js` 滑块，不逆向滑块加密算法）。
 
 ## 2. 技术栈（固定，不得替换）
@@ -50,7 +50,7 @@
 
 ```
 lib/
-  main.dart                         # 只负责 ProviderScope + 启动 BiTingApp
+  main.dart                         # 只负责 ProviderScope + 启动 BiListenApp
   src/
     app/                            # 根组件、主题；stage2_home_page 为阶段 2–5 功能验收壳首页（阶段 6 按 Figma 替换）
     core/

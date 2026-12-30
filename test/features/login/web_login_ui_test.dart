@@ -1,14 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/app/biting_app.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/bili_providers.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/bili/web_login_repository.dart';
-import 'package:biting/src/features/login/geetest/geetest_bridge.dart';
-import 'package:biting/src/features/login/qr_login_page.dart';
-import 'package:biting/src/features/login/geetest_launcher.dart';
+import 'package:bilisten/src/app/bilisten_app.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/bili_providers.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/bili/web_login_repository.dart';
+import 'package:bilisten/src/features/login/geetest/geetest_bridge.dart';
+import 'package:bilisten/src/features/login/qr_login_page.dart';
+import 'package:bilisten/src/features/login/geetest_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -218,7 +218,7 @@ void main() {
             env.openedUrls.add(url);
           }),
         ],
-        child: const BiTingApp(),
+        child: const BiListenApp(),
       ),
     );
     await pumpFrames(tester);

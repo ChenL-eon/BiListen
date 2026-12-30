@@ -1,15 +1,15 @@
-// 阶段 9B：BiTing Windows SMTC（System Media Transport Controls）原生桥接 DLL。
+// 阶段 9B：BiListen Windows SMTC（System Media Transport Controls）原生桥接 DLL。
 //
 // 设计要点：
-// 1. 通过官方 ISystemMediaTransportControlsInterop::GetForWindow 绑定 BiTing 主窗口 HWND
+// 1. 通过官方 ISystemMediaTransportControlsInterop::GetForWindow 绑定 BiListen 主窗口 HWND
 //    （桌面 Win32 窗口无 UWP CoreWindow，不可直接用 GetForCurrentView）。
 // 2. 专用 STA 工作线程负责创建与操作全部 WinRT 对象，并运行标准消息泵；
 //    Dart 通过 dart:ffi 调用本 DLL 的纯 C 导出函数时绝不跨线程执行 WinRT 调用：
 //    - 下行指令（元数据/播放状态/进度）拷贝参数后投递到无锁保护的 mutex 队列，立即返回，不卡 UI；
 //    - 上行事件（按键/拖动进度条/初始化结果）由 WinRT 回调只写入内存事件队列，
-//      由 Dart 侧 Timer 周期性调用 biting_smtc_poll_event 主动拉取。
+//      由 Dart 侧 Timer 周期性调用 bilisten_smtc_poll_event 主动拉取。
 //      因此绝不存在「非 Dart 线程触发 FFI 回调导致崩溃」的风险。
-// 3. biting_smtc_stop() 幂等 join 工作线程、注销全部事件订阅、关闭 SMTC 面板并释放 COM，
+// 3. bilisten_smtc_stop() 幂等 join 工作线程、注销全部事件订阅、关闭 SMTC 面板并释放 COM，
 //    随 App 退出彻底清理，无孤儿线程与残留媒体会话。
 
 #include <windows.h>
@@ -482,7 +482,7 @@ class SmtcHost {
 
 extern "C" {
 
-__declspec(dllexport) uint32_t biting_smtc_start(int64_t hwnd) {
+__declspec(dllexport) uint32_t bilisten_smtc_start(int64_t hwnd) {
   try {
     return SmtcHost::Instance().Start(hwnd) ? kDllExport : 0u;
   } catch (...) {
@@ -490,7 +490,7 @@ __declspec(dllexport) uint32_t biting_smtc_start(int64_t hwnd) {
   }
 }
 
-__declspec(dllexport) uint32_t biting_smtc_set_enabled(int32_t enabled) {
+__declspec(dllexport) uint32_t bilisten_smtc_set_enabled(int32_t enabled) {
   try {
     SmtcHost::Instance().SetEnabled(enabled != 0);
     return kDllExport;
@@ -499,7 +499,7 @@ __declspec(dllexport) uint32_t biting_smtc_set_enabled(int32_t enabled) {
   }
 }
 
-__declspec(dllexport) void biting_smtc_set_metadata(
+__declspec(dllexport) void bilisten_smtc_set_metadata(
     const char* title,
     const char* artist,
     const char* coverUrl,
@@ -514,7 +514,7 @@ __declspec(dllexport) void biting_smtc_set_metadata(
   }
 }
 
-__declspec(dllexport) void biting_smtc_set_playback(
+__declspec(dllexport) void bilisten_smtc_set_playback(
     int32_t statusCode,
     int64_t positionMs,
     int64_t durationMs) {
@@ -524,7 +524,7 @@ __declspec(dllexport) void biting_smtc_set_playback(
   }
 }
 
-__declspec(dllexport) int32_t biting_smtc_poll_event(int64_t* outValue) {
+__declspec(dllexport) int32_t bilisten_smtc_poll_event(int64_t* outValue) {
   try {
     return SmtcHost::Instance().PollEvent(outValue);
   } catch (...) {
@@ -532,7 +532,7 @@ __declspec(dllexport) int32_t biting_smtc_poll_event(int64_t* outValue) {
   }
 }
 
-__declspec(dllexport) void biting_smtc_stop() {
+__declspec(dllexport) void bilisten_smtc_stop() {
   try {
     SmtcHost::Instance().Stop();
   } catch (...) {

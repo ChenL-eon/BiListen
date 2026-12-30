@@ -70,7 +70,7 @@ class _QrLoginPageState extends ConsumerState<QrLoginPage> {
         appBar: AppBar(
           backgroundColor: AppTokens.transparent,
           title: const Text(
-            '登录 BiTing',
+            '登录 BiListen',
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           leading: IconButton(

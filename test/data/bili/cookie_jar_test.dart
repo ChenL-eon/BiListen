@@ -1,5 +1,5 @@
-import 'package:biting/src/data/bili/cookie/cookie_jar.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_jar.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

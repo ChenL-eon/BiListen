@@ -1,5 +1,5 @@
-import 'package:biting/src/data/lyrics/lrc_parser.dart';
-import 'package:biting/src/data/lyrics/lyric_models.dart';
+import 'package:bilisten/src/data/lyrics/lrc_parser.dart';
+import 'package:bilisten/src/data/lyrics/lyric_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

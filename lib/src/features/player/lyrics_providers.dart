@@ -336,8 +336,8 @@ class LyricsController extends Notifier<LyricsViewState> {
       final statusText = switch (s.status) {
         LyricsLoadStatus.loading => '正在匹配歌词…',
         LyricsLoadStatus.empty ||
-        LyricsLoadStatus.candidates => '暂无歌词 · 可在 BiTing 手动重搜',
-        _ => 'BiTing 桌面歌词 · 播放音乐自动匹配',
+        LyricsLoadStatus.candidates => '暂无歌词 · 可在 BiListen 手动重搜',
+        _ => 'BiListen 桌面歌词 · 播放音乐自动匹配',
       };
       desktop.setLyricLines(s.lines, statusText: statusText);
     } on Object {

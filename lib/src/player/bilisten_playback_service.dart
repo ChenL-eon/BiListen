@@ -14,8 +14,8 @@ import 'playback_service.dart';
 ///    （同时受 [maxAutoSkipTracks] 上限约束），内层同一首最多 1 + [maxStreamRetriesPerTrack] 次
 ///    尝试，因此无论队列全 403 还是单曲循环失败都**数学上必然终止**，绝不死循环或高频打接口；
 /// 3. [AudioEngine.play] 立即返回不阻塞，播放中异步错误经 [AudioEngine.events] 回流本类统一恢复。
-class BitingPlaybackService implements PlaybackService {
-  BitingPlaybackService({
+class BiListenPlaybackService implements PlaybackService {
+  BiListenPlaybackService({
     required AudioEngine playerEngine,
     required ContentRepository contentRepository,
     DateTime Function()? clock,

@@ -1,13 +1,13 @@
 import 'dart:async';
 
-import 'package:biting/src/player/audio_engine.dart';
-import 'package:biting/src/player/biting_playback_service.dart';
-import 'package:biting/src/player/playback_service.dart';
-import 'package:biting/src/player/windows/media_kit_audio_engine.dart';
-import 'package:biting/src/player/windows/media_kit_player_port.dart';
+import 'package:bilisten/src/player/audio_engine.dart';
+import 'package:bilisten/src/player/bilisten_playback_service.dart';
+import 'package:bilisten/src/player/playback_service.dart';
+import 'package:bilisten/src/player/windows/media_kit_audio_engine.dart';
+import 'package:bilisten/src/player/windows/media_kit_player_port.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'biting_playback_service_test.dart' show buildOfflineBiliEnv;
+import 'bilisten_playback_service_test.dart' show buildOfflineBiliEnv;
 
 class FakeMediaKitPlayerPort implements MediaKitPlayerPort {
   final StreamController<Duration> posC =
@@ -328,7 +328,7 @@ void _registerMediaKitIntegrationTests() {
     final env = buildOfflineBiliEnv();
     final port = FakeMediaKitPlayerPort();
     final engine = MediaKitAudioEngine(port: port);
-    final service = BitingPlaybackService(
+    final service = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: env.repo,
       retryDelay: const Duration(milliseconds: 20),
@@ -368,7 +368,7 @@ void _registerMediaKitIntegrationTests() {
     final env = buildOfflineBiliEnv();
     final port = FakeMediaKitPlayerPort();
     final engine = MediaKitAudioEngine(port: port);
-    final service = BitingPlaybackService(
+    final service = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: env.repo,
       retryDelay: const Duration(milliseconds: 20),

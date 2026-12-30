@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.biting.app" "\0"
-            VALUE "FileDescription", "BiTing" "\0"
+            VALUE "CompanyName", "com.bilisten.app" "\0"
+            VALUE "FileDescription", "BiListen" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "biting" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.biting.app. All rights reserved." "\0"
-            VALUE "OriginalFilename", "biting.exe" "\0"
-            VALUE "ProductName", "BiTing" "\0"
+            VALUE "InternalName", "bilisten" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 com.bilisten.app. All rights reserved." "\0"
+            VALUE "OriginalFilename", "bilisten.exe" "\0"
+            VALUE "ProductName", "BiListen" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

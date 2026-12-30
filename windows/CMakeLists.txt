@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(biting LANGUAGES CXX)
+project(bilisten LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "biting")
+set(BINARY_NAME "bilisten")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -53,10 +53,10 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 # 阶段 9B：自研 Windows SMTC 系统媒体面板桥接 DLL（C++/WinRT）。
-add_subdirectory("biting_smtc")
+add_subdirectory("bilisten_smtc")
 
 # 二期 9C：自研 Windows 桌面悬浮歌词原生窗口 DLL（Win32 + GDI+，零新增插件）。
-add_subdirectory("biting_lyrics")
+add_subdirectory("bilisten_lyrics")
 
 
 # Generated plugin build rules, which manage building the plugins and adding
@@ -81,12 +81,12 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
-# 自研 SMTC DLL 安装到 biting.exe 同级目录，供 dart:ffi 直接加载。
-install(TARGETS biting_smtc RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+# 自研 SMTC DLL 安装到 bilisten.exe 同级目录，供 dart:ffi 直接加载。
+install(TARGETS bilisten_smtc RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-# 自研桌面悬浮歌词 DLL 同样安装到 biting.exe 同级目录。
-install(TARGETS biting_lyrics RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+# 自研桌面悬浮歌词 DLL 同样安装到 bilisten.exe 同级目录。
+install(TARGETS bilisten_lyrics RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

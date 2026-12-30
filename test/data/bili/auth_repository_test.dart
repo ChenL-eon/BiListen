@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/core/error/bili_exception.dart';
-import 'package:biting/src/data/bili/auth_repository.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/bili/models/bili_models.dart';
+import 'package:bilisten/src/core/error/bili_exception.dart';
+import 'package:bilisten/src/data/bili/auth_repository.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/bili/models/bili_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/fake_bili_adapter.dart';

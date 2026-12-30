@@ -12,7 +12,7 @@ import 'geetest_html.dart';
 ///
 /// 安全与资源约束：
 /// - `WebViewController()` 只在 `initState` 内创建，绝不在顶层/字段初始化或 Windows 上实例化；
-/// - JS channel 名为 `BiTingGeetest`（Android 原生 Java 类暴露 `postMessage(String)`）；
+/// - JS channel 名为 `BiListenGeetest`（Android 原生 Java 类暴露 `postMessage(String)`）；
 /// - `loadHtmlString(html, baseUrl: 'https://passport.bilibili.com/login')` 使页面运行于 https 上下文；
 /// - 对话框 `barrierDismissible: false`，必须点「关闭滑块」或「暂不验证」明确退出，结果通过 `pop` 返回；
 /// - `_settled` 标志保证多次回调只 pop 一次。
@@ -63,7 +63,7 @@ class _AndroidGeetestDialogState extends State<AndroidGeetestDialog> {
       ),
     );
     await controller.addJavaScriptChannel(
-      'BiTingGeetest',
+      'BiListenGeetest',
       onMessageReceived: (JavaScriptMessage message) {
         _onBridgeMessage(message.message);
       },

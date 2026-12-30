@@ -3,7 +3,7 @@ import 'dart:ffi';
 
 import 'desktop_lyrics_bridge.dart';
 
-// 纯 dart:ffi 调用自研 `biting_lyrics.dll`，UTF-8 缓冲复用系统 msvcrt.dll 的 malloc/free
+// 纯 dart:ffi 调用自研 `bilisten_lyrics.dll`，UTF-8 缓冲复用系统 msvcrt.dll 的 malloc/free
 // 在同一 CRT 内成对分配释放（不引入未授权的 package:ffi）。
 typedef _MallocNative = Pointer<Uint8> Function(IntPtr size);
 typedef _FreeNative = Void Function(Pointer<Uint8> ptr);
@@ -28,37 +28,37 @@ typedef _GetBoundsNative = Uint32 Function(
 );
 typedef _DestroyNative = Void Function();
 
-/// `biting_lyrics.dll` 的 `dart:ffi` 桥接实现。
+/// `bilisten_lyrics.dll` 的 `dart:ffi` 桥接实现。
 ///
 /// 铁律 8：只在 `Platform.isWindows && FLUTTER_TEST != 'true'` 时由桌面 provider 显式创建；
 /// Android、Linux CI `flutter test` 绝不加载本 DLL。
 class NativeDesktopLyricsBridge implements DesktopLyricsBridge {
   NativeDesktopLyricsBridge._(DynamicLibrary lib)
     : _show = lib.lookupFunction<_ShowNative, int Function(int, int, int, int)>(
-        'biting_lyrics_show',
+        'bilisten_lyrics_show',
       ),
       _update = lib
           .lookupFunction<
             _UpdateNative,
             void Function(Pointer<Uint8>, Pointer<Uint8>, int)
-          >('biting_lyrics_update'),
+          >('bilisten_lyrics_update'),
       _setLocked = lib.lookupFunction<_SetBoolNative, void Function(int)>(
-        'biting_lyrics_set_locked',
+        'bilisten_lyrics_set_locked',
       ),
       _setVisible = lib.lookupFunction<_SetBoolNative, void Function(int)>(
-        'biting_lyrics_set_visible',
+        'bilisten_lyrics_set_visible',
       ),
       _pollEvent = lib
           .lookupFunction<_PollEventNative, int Function(Pointer<Int64>)>(
-            'biting_lyrics_poll_event',
+            'bilisten_lyrics_poll_event',
           ),
       _getBounds = lib
           .lookupFunction<
             _GetBoundsNative,
             int Function(Pointer<Int64>, Pointer<Int64>, Pointer<Int32>)
-          >('biting_lyrics_get_bounds'),
+          >('bilisten_lyrics_get_bounds'),
       _destroy = lib.lookupFunction<_DestroyNative, void Function()>(
-        'biting_lyrics_destroy',
+        'bilisten_lyrics_destroy',
       ) {
     final crt = DynamicLibrary.open('msvcrt.dll');
     _malloc = crt.lookupFunction<_MallocNative, Pointer<Uint8> Function(int)>(
@@ -83,7 +83,7 @@ class NativeDesktopLyricsBridge implements DesktopLyricsBridge {
   bool _disposed = false;
 
   static NativeDesktopLyricsBridge? tryOpen({
-    String libraryName = 'biting_lyrics.dll',
+    String libraryName = 'bilisten_lyrics.dll',
   }) {
     try {
       final lib = DynamicLibrary.open(libraryName);
@@ -97,7 +97,7 @@ class NativeDesktopLyricsBridge implements DesktopLyricsBridge {
     final bytes = utf8.encode(value);
     final ptr = _malloc(bytes.length + 1);
     if (ptr == nullptr) {
-      throw StateError('biting_lyrics: UTF-8 buffer allocation failed');
+      throw StateError('bilisten_lyrics: UTF-8 buffer allocation failed');
     }
     final view = ptr.asTypedList(bytes.length + 1);
     view.setRange(0, bytes.length, bytes);

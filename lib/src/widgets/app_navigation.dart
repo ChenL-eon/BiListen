@@ -258,25 +258,19 @@ class DesktopNavSidebar extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppTokens.emerald,
-                      borderRadius: BorderRadius.circular(
-                        AppTokens.radiusSmPlus,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.music_note_rounded,
-                      color: AppTokens.cardWhite,
-                      size: 23,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSmPlus),
+                    child: Image.asset(
+                      'assets/brand/bilisten_logo.png',
+                      width: 38,
+                      height: 38,
+                      fit: BoxFit.cover,
                     ),
                   ),
                   const SizedBox(width: AppTokens.spaceSm),
                   const Expanded(
                     child: Text(
-                      'BiTing',
+                      'BiListen',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

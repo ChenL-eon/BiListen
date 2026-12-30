@@ -9,10 +9,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:biting/src/core/constants/bili_constants.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/login_password_crypto.dart';
-import 'package:biting/src/data/bili/web_login_repository.dart';
+import 'package:bilisten/src/core/constants/bili_constants.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/login_password_crypto.dart';
+import 'package:bilisten/src/data/bili/web_login_repository.dart';
 
 Future<void> main() async {
   var failed = 0;

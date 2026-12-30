@@ -1,4 +1,4 @@
-import 'package:biting/src/core/utils/format_utils.dart';
+import 'package:bilisten/src/core/utils/format_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

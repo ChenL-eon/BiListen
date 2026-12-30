@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/app/biting_app.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/bili_providers.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/player/playback_providers.dart';
+import 'package:bilisten/src/app/bilisten_app.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/bili_providers.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/player/playback_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,7 +58,7 @@ void main() {
           playbackServiceProvider.overrideWithValue(fakePlayer),
           audioHandlerInitProvider.overrideWith((ref) async {}),
         ],
-        child: const BiTingApp(),
+        child: const BiListenApp(),
       ),
     );
     await tester.pump();

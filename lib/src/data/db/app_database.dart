@@ -5,16 +5,16 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-/// BiTing 本地数据库（drift）：承载收藏与播放历史。
+/// BiListen 本地数据库（drift）：承载收藏与播放历史。
 ///
 /// 原生库加载机制：sqlite3 3.x 通过构建期原生资产钩子自动捆绑
 /// Android `libsqlite3.so` 与 Windows `sqlite3.dll`；不依赖停更的 sqlite3_flutter_libs。
 /// 纯本地存储（AGENTS 红线：不调 B 站写接口同步，Cookie 绝不写本库）。
 @DriftDatabase(tables: [FavoriteItems, HistoryItems])
 class AppDatabase extends _$AppDatabase {
-  /// 生产环境构造：文件落在应用文档目录下 `biting_local.sqlite`。
+  /// 生产环境构造：文件落在应用文档目录下 `bilisten_local.sqlite`。
   /// 仅在非测试平台默认使用（测试通过 [AppDatabase.withExecutor] 注入内存库）。
-  AppDatabase() : super(driftDatabase(name: 'biting_local'));
+  AppDatabase() : super(driftDatabase(name: 'bilisten_local'));
 
   /// 测试或自定义执行器构造（如 `NativeDatabase.memory()`）。
   AppDatabase.withExecutor(super.executor);

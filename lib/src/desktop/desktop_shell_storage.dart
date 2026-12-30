@@ -9,7 +9,7 @@ import 'desktop_models.dart';
 /// 桌面壳本地偏好（独立于 `AppSettingsData`，不改动阶段 5 已验收的数据结构）。
 ///
 /// 用户拍板默认值：
-/// - [closeToTray] = true（点右上角 X 默认最小化到托盘，托盘右键「退出 BiTing」真正退出）；
+/// - [closeToTray] = true（点右上角 X 默认最小化到托盘，托盘右键「退出 BiListen」真正退出）；
 /// - [minimizeToTray] = false（点最小化按钮默认走普通最小化缩到任务栏，不进托盘）。
 class DesktopShellPrefs {
   const DesktopShellPrefs({

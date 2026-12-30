@@ -1,14 +1,14 @@
 import 'dart:io';
 
-import 'package:biting/src/desktop/desktop_gateways.dart';
-import 'package:biting/src/desktop/desktop_models.dart';
-import 'package:biting/src/desktop/desktop_shell_service.dart';
-import 'package:biting/src/desktop/desktop_shell_storage.dart';
-import 'package:biting/src/desktop/desktop_startup.dart';
-import 'package:biting/src/desktop/smtc/smtc_bridge.dart';
-import 'package:biting/src/desktop/smtc/smtc_controller.dart';
-import 'package:biting/src/features/settings/settings_page.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/desktop/desktop_gateways.dart';
+import 'package:bilisten/src/desktop/desktop_models.dart';
+import 'package:bilisten/src/desktop/desktop_shell_service.dart';
+import 'package:bilisten/src/desktop/desktop_shell_storage.dart';
+import 'package:bilisten/src/desktop/desktop_startup.dart';
+import 'package:bilisten/src/desktop/smtc/smtc_bridge.dart';
+import 'package:bilisten/src/desktop/smtc/smtc_controller.dart';
+import 'package:bilisten/src/features/settings/settings_page.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

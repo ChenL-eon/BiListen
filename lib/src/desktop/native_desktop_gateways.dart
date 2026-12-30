@@ -315,7 +315,7 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
       if (icon != null) {
         tray.icon = icon;
       }
-      tray.setTooltip('BiTing');
+      tray.setTooltip('BiListen');
 
       final menu = tm.Menu.create();
       if (menu == null) {
@@ -339,7 +339,7 @@ class NativeDesktopTrayGateway implements DesktopTrayGateway {
         tm.MenuItemType.normal,
       );
       final quitItem = tm.MenuItem.createWithLabelAndType(
-        '退出 BiTing',
+        '退出 BiListen',
         tm.MenuItemType.normal,
       );
 
@@ -598,7 +598,7 @@ class NativeDesktopHotkeyGateway implements DesktopHotkeyGateway {
         final shortcut = manager.registerWithOptions(
           hk.ShortcutOptions(
             accelerator: entry.key,
-            description: 'BiTing ${entry.value.$2}',
+            description: 'BiListen ${entry.value.$2}',
             scope: hk.ShortcutScope.global,
             enabled: true,
           ),

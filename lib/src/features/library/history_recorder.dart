@@ -7,7 +7,7 @@ import '../../data/library/library_service.dart';
 import '../../player/playback_providers.dart';
 import 'library_providers.dart';
 
-/// 播放历史自动记录器（挂在 `BitingPlaybackService` 之外，不侵入纯 Dart 播放核心）。
+/// 播放历史自动记录器（挂在 `BiListenPlaybackService` 之外，不侵入纯 Dart 播放核心）。
 ///
 /// 规则（对应 PRD / 阶段 5 任务包）：
 /// 1. 曲目进入 playing 立即 upsert 一条历史（含断点起播时的初始秒数）；
@@ -151,7 +151,7 @@ class PlaybackHistoryRecorder {
   }
 }
 
-/// 全局历史记录器 Provider：在 `BiTingApp` 中 watch 激活，随容器销毁自动清理定时器与订阅。
+/// 全局历史记录器 Provider：在 `BiListenApp` 中 watch 激活，随容器销毁自动清理定时器与订阅。
 final historyRecorderProvider = Provider<PlaybackHistoryRecorder>((ref) {
   final recorder = PlaybackHistoryRecorder(
     playback: ref.watch(playbackServiceProvider),

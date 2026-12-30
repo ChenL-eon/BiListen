@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/core/error/bili_exception.dart';
-import 'package:biting/src/data/bili/content_repository.dart';
-import 'package:biting/src/player/audio_engine.dart';
-import 'package:biting/src/player/biting_playback_service.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/core/error/bili_exception.dart';
+import 'package:bilisten/src/data/bili/content_repository.dart';
+import 'package:bilisten/src/player/audio_engine.dart';
+import 'package:bilisten/src/player/bilisten_playback_service.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_bili_adapter.dart';
@@ -192,10 +192,10 @@ void main() {
   // 普通 test 跑在真实事件循环上（testWidgets 的 FakeAsync 会让 dio 内部 Timer 无法推进）。
   const timeout = Timeout(Duration(seconds: 10));
 
-  late List<BitingPlaybackService> toDispose;
+  late List<BiListenPlaybackService> toDispose;
 
   setUp(() {
-    toDispose = <BitingPlaybackService>[];
+    toDispose = <BiListenPlaybackService>[];
   });
 
   tearDown(() async {
@@ -204,13 +204,13 @@ void main() {
     }
   });
 
-  BitingPlaybackService buildService(
+  BiListenPlaybackService buildService(
     FakeAudioEngine engine,
     ContentRepository repo, {
     DateTime Function()? clock,
     Duration prefetchDelay = const Duration(seconds: 5),
   }) {
-    final s = BitingPlaybackService(
+    final s = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: repo,
       clock: clock,
@@ -513,7 +513,7 @@ void main() {
   test('stop 清空当前曲目并回到 idle，dispose 完整释放引擎', () async {
     final engine = FakeAudioEngine();
     final env = buildOfflineBiliEnv();
-    final s = BitingPlaybackService(
+    final s = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: env.repo,
       retryDelay: Duration.zero,

@@ -1,13 +1,26 @@
-# BiTing 进度与决策记录
+# BiListen 进度与决策记录
 
 > 每次任务结束（包括中途暂停）必须更新本文件。只写最新状态，历史细节看 git commit。
 
 ## 当前状态
 - 最后更新：2026-12-30
-- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 已本地 commit（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）；2026-12-30 二期审计修复已本地 commit（`4d2f164`）；随后按用户要求实现「Windows 密码/短信极验改为软件内嵌弹窗优先（不跳外部浏览器）」，代码、依赖、文档已落盘但尚未 git commit**。最新自检（含内嵌改动）：`dart format lib test` 0 changed、`flutter analyze lib test tool` **0 issue**、`flutter test` **258/258 全绿**（较审计修复的 250 项新增 8 项 Windows 内嵌极验协调器测试）、`flutter build windows --release` **成功（152.6s，含 `webview_win_floating_plugin.dll` / `fullscreen_window_plugin.dll` / `WebView2Loader.dll`）**。Windows 内嵌滑块实机拖动/无感登录、回退浏览器实机路径、真实密码与短信登录拿到 SESSDATA、Android 正式签名包真机验收及 SMTC 物理媒体键/桌面歌词后开启同步复验均**未执行，留待用户亲手验收**。
-- Git 基线：当前 `main` `HEAD = 4d2f164`（审计修复），其下依次为 `90202d4`（9D）、`1390019`（9C）、`ea1f197`（9B）、`a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**上述 5 个本地 commit 及当前工作区的「Windows 内嵌极验」改动均未 push、未打新 tag；内嵌极验改动连本地 commit 也暂未做，等用户验收拍板**。注意：本轮新增的 `windows/flutter/generated_plugin_registrant.*` 与 `generated_plugins.cmake` 包含真实插件注册变更（非仅 CRLF 差异），将来提交内嵌功能时**必须一并提交**。
+- 当前阶段：**v0.1.0 已正式发布；二期 9A~9D（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）、审计修复（`4d2f164`）、Windows 软件内嵌极验（`35e7d1f`）均已本地 commit；品牌更名 BiListen + 换图标已完成并即将本地 commit**。最新自检：`dart format lib test` 0 changed、`flutter analyze lib test tool` **0 issue**、`flutter test` **263/263 全绿**（新增 5 项 Windows 旧数据迁移单测），`flutter build windows --release` **成功（50.6s，产物为 `bilisten.exe` + `bilisten_smtc.dll` + `bilisten_lyrics.dll`）**。新包已在本机后台启动（PID 1848，`MainWindowTitle=BiListen`，`Responding=True`），旧设置/登录 Cookie 文件与本地 SQLite 库已实测自动迁移到新路径（大小完全一致，旧文件原样保留）。Windows 内嵌滑块实机拖动/无感登录、更名后界面与托盘/新图标视觉确认（启动时前台有全屏游戏未强切前台，留待用户切回桌面查看）、物理媒体键/桌面歌词补验、Android 新包名 `com.bilisten.app` 正式签名包真机验收及真实密码/短信登录均**未执行，留待用户亲手验收**。
+- Git 基线：提交链自下而上为 `origin/main`（`bdd6991`）← `a71bf06`（9A）← `ea1f197`（9B）← `1390019`（9C）← `90202d4`（9D）← `4d2f164`（审计修复）← `35e7d1f`（Windows 内嵌极验）← 本次更名 commit；正式 tag `v0.1.0` 指向 `709d672` 不动。**全部本地 commit 均未 push、未打新 tag**。
 
-### Windows 极验改为软件内嵌优先（2026-12-30 9D 增补，工作区未 commit）
+### 软件更名 BiListen、全套图标替换与 Windows 数据迁移（2026-12-30 用户拍板）
+
+- **更名口径（用户拍板只用英文名 BiListen，不设中文名）**：
+  - 显示名统一为 `BiListen`（`AppInfo.appName`、MaterialApp `title`、桌面侧边栏、托盘 tooltip 与「退出 BiListen」菜单、窗口标题、极验页提示、歌词悬浮窗占位文案、Android `android:label="BiListen"`）。
+  - Dart 包名 `biting` → `bilisten`（`pubspec.yaml` `name: bilisten` 并重新 `flutter pub get`，全部 `package:biting/` import 与相对文件引用同步改）；Android `namespace` / `applicationId` `com.biting.app` → `com.bilisten.app`，`MainActivity.kt` 挪至 `kotlin/com/bilisten/app/`，通知频道 ID 改为 `com.bilisten.app.audio.playback`；Windows `BINARY_NAME` 改为 `bilisten`（`bilisten.exe`），`Runner.rc` 的 `CompanyName=com.bilisten.app`、`ProductName=FileDescription=BiListen`、`OriginalFilename=bilisten.exe`。
+  - 类名/文件名同步：`BiTingApp`→`BiListenApp`（`bilisten_app.dart`）、`BitingPlaybackService`→`BiListenPlaybackService`（`bilisten_playback_service.dart` 及测试文件改名）、`BitingAudioHandler`→`BiListenAudioHandler`、极验 JS channel `BiTingGeetest`→`BiListenGeetest`。
+  - Windows 自研原生 DLL 物理更名：`windows/biting_smtc`→`windows/bilisten_smtc`（`bilisten_smtc.dll`）、`windows/biting_lyrics`→`windows/bilisten_lyrics`（`bilisten_lyrics.dll`），导出函数 `biting_smtc_*` / `biting_lyrics_*` 与 `dart:ffi` `lookupFunction`、`tryOpen` 默认库名、CI/脚本校验列表、单测字符串全部同步改。
+  - **刻意保持不变**：① 持久化 prefs/secure_storage 内部 key 前缀（`biting.settings.*`、`biting.desktop.*`、`biting_bili_cookies_v1` 等），确保迁移文件后直接读出原数据；② 签名密钥库文件名与 alias（`biting-release.jks`、`keyAlias=biting`、`biting-signing` 目录），证书指纹 `bc17aba4...` 不变、GitHub Secrets 无需改。
+- **图标替换（源图 `G:\Logo\BiListen\BiListen.png`，1024×1024 满幅绿渐变方底白音符，零新增依赖，用 .NET System.Drawing HighQualityBicubic 生成）**：替换 Android 5 档 `mipmap-*\ic_launcher.png`（48/72/96/144/192px）；重生成 `windows/runner/resources/app_icon.ico`（16/24/32/48/64/128/256 共 7 个 PNG-in-ICO 尺寸项，一处替换覆盖 exe 图标、窗口/任务栏图标、托盘图标及 asset 引用）；另生成 `assets/brand/bilisten_logo.png`（512px）声明进 `pubspec.yaml`，将 `app_navigation.dart` 侧边栏左上角原写死的绿色 `music_note` 占位图标替换为真 Logo 圆角图。`.cdr` 源文件未入库。
+- **Windows 旧数据一次性迁移（`lib/src/core/utils/windows_legacy_migration.dart`）**：在 `main()` 中 `WidgetsFlutterBinding.ensureInitialized()` 之后、`prepareDesktopStartup()`（内部会加载 `SharedPreferences` 缓存）之前调用；仅 `Platform.isWindows && FLUTTER_TEST != 'true'` 执行，带 3s 超时保护。仅在新文件不存在时把旧 `%APPDATA%\com.biting.app\BiTing\` 下的 `shared_preferences.json`、`flutter_secure_storage.dat` 复制到 `%APPDATA%\com.bilisten.app\BiListen\`，并把 `Documents\biting_local.sqlite`（含残留 `-wal`/`-shm`）复制为 `Documents\bilisten_local.sqlite`（drift 库名同步改为 `bilisten_local`）；**只复制、绝不删旧文件、绝不覆盖新文件**。实机启动已验证：604B prefs、822B secure_storage、24576B SQLite 三文件全部复制且字节一致，旧文件完好保留。
+- **发版脚本/CI/文档同步**：`release.yml` / `windows.yml` / `build.yml` 产物名改为 `BiListen-*`、Release 标题 `BiListen $TAG`、文件校验列表改为 `bilisten.exe`/`bilisten_smtc.dll`/`bilisten_lyrics.dll`；`tool/release_tool.py` 校验项、`release_notes.md`、`windows_package_note.txt` 同步；`AGENTS.md` 第 1 节固定标识（项目所有者本人授权变更）、`README.md`、`docs/PRD.md`、`docs/API.md` 已同步（本文件下方历史阶段验收记录保留当时旧名不改写历史事实）。
+- **验收与影响提醒**：Android 因 `applicationId` 变更，`com.bilisten.app` 被视为独立新应用，不能覆盖安装旧 `BiTing`（安装后两图标并存），其私有目录全新需重新登录且本地收藏从空开始，验收后可手动卸载旧 `BiTing`。Windows 端已做无缝迁移。全部改动本地 commit，未 push、未打 tag。
+
+### Windows 极验改为软件内嵌优先（2026-12-30 9D 增补，已本地 commit `35e7d1f`）
 
 - **背景与原则**：极验是 B 站服务端强制参数（缺失/错误返回 `-105`），绝不逆向或绕过。用户诉求是不跳系统浏览器、在 BiTing 软件内完成验证。因此保留密码/短信登录与官方 `gt.0.4.9.js` 滑块，把 Windows 极验页从「系统浏览器打开」改为「内嵌 WebView2 加载同一 `127.0.0.1` 回环 URL」，内嵌不可用时自动回退原浏览器方案。扫码登录保持默认主入口。
 - **依赖与隔离**：用户明确授权新增 `webview_win_floating: ^3.0.4`（锁定 3.0.4；传递依赖 `fullscreen_window 1.2.2` 不单独使用），已同步 `AGENTS.md` 依赖表一行与 `docs/API.md` 11.6 节。弃用停更且 Dart 3 解析失败的 `webview_windows 0.4.0`；`webview_flutter` 仍仅 Android 引用与实例化（Windows 弹窗只从 `webview_flutter_platform_interface` 取纯 Dart 枚举，不触发 `MissingPluginException`）。已核实传递依赖 `fullscreen_window` 无 `android/` 原生目录（Android 仅纯 Dart 注册），不影响 APK 原生构建。
@@ -124,7 +137,7 @@
 ## 已确认的关键决策
 | 决策 | 结论 | 日期 |
 |---|---|---|
-| 应用名 / Dart 包 / Android 包名 | `BiTing` / `biting` / `com.biting.app`（用户确认固定不改） | 2026-12-26 / 27 确认 |
+| 应用名 / Dart 包 / Android 包名 | `BiListen` / `bilisten` / `com.bilisten.app`（2026-12-30 用户拍板由 `BiTing` / `biting` / `com.biting.app` 更名，仅英文名不设中文名） | 2026-12-30 更名确认 |
 | 技术栈 | Flutter + Dart；状态管理 Riverpod；网络 dio | 2026-12-26 |
 | 播放源 | 仅 B 站**稿件 DASH 音频流**（bvid + cid）。au 号音频区接口已停运，不做 au 号 | 2026-12-26 |
 | 搜索范围 | v0.1 仅视频稿件 `search_type=video` 单列表，**暂不开发 UP 主搜索**（用户拍板） | 2026-12-27 |

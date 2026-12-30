@@ -21,13 +21,13 @@ val hasReleaseKeystore = keystorePropertiesFile.exists() &&
     !keystoreProperties.getProperty("keyAlias").isNullOrBlank()
 
 if (hasReleaseKeystore) {
-    logger.lifecycle("BiTing Android release signing: use key.properties release keystore")
+    logger.lifecycle("BiListen Android release signing: use key.properties release keystore")
 } else {
-    logger.lifecycle("BiTing Android release signing: key.properties missing, fallback to debug signing (compile check only)")
+    logger.lifecycle("BiListen Android release signing: key.properties missing, fallback to debug signing (compile check only)")
 }
 
 android {
-    namespace = "com.biting.app"
+    namespace = "com.bilisten.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -38,7 +38,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.biting.app"
+        applicationId = "com.bilisten.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -53,7 +53,7 @@ android {
 
     signingConfigs {
         if (hasReleaseKeystore) {
-            create("bitingRelease") {
+            create("release") {
                 val rawStoreFile = keystoreProperties.getProperty("storeFile")
                 val candidate = File(rawStoreFile)
                 storeFile = if (candidate.isAbsolute) candidate else rootProject.file(rawStoreFile)
@@ -67,7 +67,7 @@ android {
     buildTypes {
         release {
             signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("bitingRelease")
+                signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }

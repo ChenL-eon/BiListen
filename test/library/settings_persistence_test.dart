@@ -1,7 +1,7 @@
-import 'package:biting/src/data/settings/app_settings.dart';
-import 'package:biting/src/features/settings/settings_providers.dart';
-import 'package:biting/src/player/noop_playback_service.dart';
-import 'package:biting/src/player/playback_providers.dart';
+import 'package:bilisten/src/data/settings/app_settings.dart';
+import 'package:bilisten/src/features/settings/settings_providers.dart';
+import 'package:bilisten/src/player/noop_playback_service.dart';
+import 'package:bilisten/src/player/playback_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

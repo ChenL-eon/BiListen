@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/bili/models/bili_models.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/bili/models/bili_models.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

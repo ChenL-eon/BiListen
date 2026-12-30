@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:biting/src/features/library/history_recorder.dart';
-import 'package:biting/src/data/library/in_memory_library_service.dart';
-import 'package:biting/src/data/library/library_models.dart';
-import 'package:biting/src/player/biting_playback_service.dart';
-import 'package:biting/src/player/noop_playback_service.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/features/library/history_recorder.dart';
+import 'package:bilisten/src/data/library/in_memory_library_service.dart';
+import 'package:bilisten/src/data/library/library_models.dart';
+import 'package:bilisten/src/player/bilisten_playback_service.dart';
+import 'package:bilisten/src/player/noop_playback_service.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../player/biting_playback_service_test.dart'
+import '../player/bilisten_playback_service_test.dart'
     show FakeAudioEngine, buildOfflineBiliEnv;
 
 class _ScriptedPlayback extends NoopPlaybackService {
@@ -227,7 +227,7 @@ void main() {
   test('播放核心接口集成：playTrack(initialPosition) 透传到引擎 load，默认不传时仍为 0', () async {
     final engine = FakeAudioEngine();
     final env = buildOfflineBiliEnv();
-    final service = BitingPlaybackService(
+    final service = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: env.repo,
       retryDelay: Duration.zero,

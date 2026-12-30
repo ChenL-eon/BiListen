@@ -1,9 +1,9 @@
-import 'package:biting/src/data/bili/content_repository.dart';
-import 'package:biting/src/player/biting_playback_service.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/data/bili/content_repository.dart';
+import 'package:bilisten/src/player/bilisten_playback_service.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'biting_playback_service_test.dart'
+import 'bilisten_playback_service_test.dart'
     show FakeAudioEngine, buildOfflineBiliEnv;
 
 void main() {
@@ -39,10 +39,10 @@ void main() {
     durationSec: 180,
   );
 
-  late List<BitingPlaybackService> toDispose;
+  late List<BiListenPlaybackService> toDispose;
 
   setUp(() {
-    toDispose = <BitingPlaybackService>[];
+    toDispose = <BiListenPlaybackService>[];
   });
 
   tearDown(() async {
@@ -51,12 +51,12 @@ void main() {
     }
   });
 
-  BitingPlaybackService buildService(
+  BiListenPlaybackService buildService(
     FakeAudioEngine engine,
     ContentRepository repo, {
     Duration prefetchDelay = const Duration(seconds: 30),
   }) {
-    final s = BitingPlaybackService(
+    final s = BiListenPlaybackService(
       playerEngine: engine,
       contentRepository: repo,
       retryDelay: Duration.zero,

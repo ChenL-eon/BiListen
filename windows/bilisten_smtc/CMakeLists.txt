@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.14)
-project(biting_smtc LANGUAGES CXX)
+project(bilisten_smtc LANGUAGES CXX)
 
 # 阶段 9B：Windows SMTC 自研 C++/WinRT DLL（零第三方 pub 插件，不改动任何插件缓存源码）。
 # 注意：不能调用模板自带的 apply_standard_settings()——它定义了 _HAS_EXCEPTIONS=0，
@@ -34,7 +34,7 @@ else()
 endif()
 
 if(_BIS_SDK_VER STREQUAL "")
-  message(FATAL_ERROR "biting_smtc: 未找到含 C++/WinRT 头文件的 Windows 10 SDK 版本")
+  message(FATAL_ERROR "bilisten_smtc: 未找到含 C++/WinRT 头文件的 Windows 10 SDK 版本")
 endif()
 
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -45,15 +45,15 @@ endif()
 
 set(_BIS_UM_LIB_DIR "${_BIS_SDK_ROOT}/Lib/${_BIS_SDK_VER}/um/${_BIS_SDK_ARCH}")
 
-add_library(biting_smtc SHARED "biting_smtc.cpp")
+add_library(bilisten_smtc SHARED "bilisten_smtc.cpp")
 
-target_include_directories(biting_smtc PRIVATE
+target_include_directories(bilisten_smtc PRIVATE
   "${_BIS_SDK_ROOT}/Include/${_BIS_SDK_VER}/cppwinrt")
 
-target_compile_features(biting_smtc PRIVATE cxx_std_20)
+target_compile_features(bilisten_smtc PRIVATE cxx_std_20)
 # 显式启用标准 C++ 异常（/EHsc 与 _HAS_EXCEPTIONS=1），与宿主 runner 隔离在独立 DLL 内互不干扰。
-target_compile_options(biting_smtc PRIVATE /EHsc /W3 /utf-8 /bigobj)
-target_compile_definitions(biting_smtc PRIVATE
+target_compile_options(bilisten_smtc PRIVATE /EHsc /W3 /utf-8 /bigobj)
+target_compile_definitions(bilisten_smtc PRIVATE
   "_HAS_EXCEPTIONS=1"
   "NOMINMAX"
   "WIN32_LEAN_AND_MEAN"
@@ -64,4 +64,4 @@ set(_BIS_LINK_LIBS "${_BIS_UM_LIB_DIR}/WindowsApp.lib" "ole32")
 if(EXISTS "${_BIS_UM_LIB_DIR}/runtimeobject.lib")
   list(APPEND _BIS_LINK_LIBS "${_BIS_UM_LIB_DIR}/runtimeobject.lib")
 endif()
-target_link_libraries(biting_smtc PRIVATE ${_BIS_LINK_LIBS})
+target_link_libraries(bilisten_smtc PRIVATE ${_BIS_LINK_LIBS})

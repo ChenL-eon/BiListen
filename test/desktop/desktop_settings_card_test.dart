@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:biting/src/desktop/desktop_shell_storage.dart';
-import 'package:biting/src/features/settings/settings_page.dart';
+import 'package:bilisten/src/desktop/desktop_shell_storage.dart';
+import 'package:bilisten/src/features/settings/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -8,15 +8,17 @@ import 'audio_handler.dart';
 /// 注意：`AudioService.init` 内部断言仅允许初始化一次，因此缓存同一个 Future，
 /// 防止重复触发导致二次 init 失败。
 class AndroidAudioServiceInitializer {
-  static Future<BitingAudioHandler>? _future;
+  static Future<BiListenAudioHandler>? _future;
 
-  static Future<BitingAudioHandler> ensureInitialized(PlaybackService service) {
-    return _future ??= svc.AudioService.init<BitingAudioHandler>(
-      builder: () => BitingAudioHandler(service),
+  static Future<BiListenAudioHandler> ensureInitialized(
+    PlaybackService service,
+  ) {
+    return _future ??= svc.AudioService.init<BiListenAudioHandler>(
+      builder: () => BiListenAudioHandler(service),
       config: const svc.AudioServiceConfig(
-        androidNotificationChannelId: 'com.biting.app.audio.playback',
-        androidNotificationChannelName: 'BiTing 音乐播放',
-        androidNotificationChannelDescription: 'BiTing 后台音频播放控制通知',
+        androidNotificationChannelId: 'com.bilisten.app.audio.playback',
+        androidNotificationChannelName: 'BiListen 音乐播放',
+        androidNotificationChannelDescription: 'BiListen 后台音频播放控制通知',
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidNotificationOngoing: false,
         androidStopForegroundOnPause: true,

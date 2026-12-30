@@ -1,4 +1,4 @@
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

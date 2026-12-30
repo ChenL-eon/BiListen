@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/data/bili/models/bili_models.dart';
-import 'package:biting/src/data/bili/wbi/wbi_key_store.dart';
-import 'package:biting/src/data/bili/wbi/wbi_signer.dart';
+import 'package:bilisten/src/data/bili/models/bili_models.dart';
+import 'package:bilisten/src/data/bili/wbi/wbi_key_store.dart';
+import 'package:bilisten/src/data/bili/wbi/wbi_signer.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/fake_bili_adapter.dart';

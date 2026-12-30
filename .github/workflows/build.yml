@@ -100,7 +100,7 @@ jobs:
       - name: Upload CI APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: biting-android-ci-release-apk
+          name: bilisten-android-ci-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
 

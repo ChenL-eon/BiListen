@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:biting/src/core/constants/app_info.dart';
+import 'package:bilisten/src/core/constants/app_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -15,7 +15,7 @@ void main() {
     final versionName = match!.group(1)!;
     final buildNumber = match.group(2) ?? '';
 
-    expect(AppInfo.appName, 'BiTing');
+    expect(AppInfo.appName, 'BiListen');
     expect(
       AppInfo.version,
       versionName,

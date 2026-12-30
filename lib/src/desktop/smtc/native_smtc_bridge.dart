@@ -28,17 +28,17 @@ typedef _SetPlaybackNative = Void Function(
 typedef _PollEventNative = Int32 Function(Pointer<Int64> outValue);
 typedef _StopNative = Void Function();
 
-/// 基于 `dart:ffi` 调用自研 `biting_smtc.dll` 的真实桥接。
+/// 基于 `dart:ffi` 调用自研 `bilisten_smtc.dll` 的真实桥接。
 ///
 /// 铁律 8：本类只在 Windows 非测试运行环境中由 `desktop_shell_providers.dart`
-/// 显式实例化；测试环境与 Android 绝不加载 `biting_smtc.dll`。
+/// 显式实例化；测试环境与 Android 绝不加载 `bilisten_smtc.dll`。
 class NativeSmtcBridge implements SmtcBridge {
   NativeSmtcBridge._(DynamicLibrary lib)
     : _start = lib.lookupFunction<_StartNative, int Function(int)>(
-        'biting_smtc_start',
+        'bilisten_smtc_start',
       ),
       _setEnabled = lib.lookupFunction<_SetEnabledNative, int Function(int)>(
-        'biting_smtc_set_enabled',
+        'bilisten_smtc_set_enabled',
       ),
       _setMetadata = lib
           .lookupFunction<
@@ -52,17 +52,17 @@ class NativeSmtcBridge implements SmtcBridge {
               int,
               Pointer<Uint8>,
             )
-          >('biting_smtc_set_metadata'),
+          >('bilisten_smtc_set_metadata'),
       _setPlayback = lib
           .lookupFunction<_SetPlaybackNative, void Function(int, int, int)>(
-            'biting_smtc_set_playback',
+            'bilisten_smtc_set_playback',
           ),
       _pollEvent = lib
           .lookupFunction<_PollEventNative, int Function(Pointer<Int64>)>(
-            'biting_smtc_poll_event',
+            'bilisten_smtc_poll_event',
           ),
       _stop = lib.lookupFunction<_StopNative, void Function()>(
-        'biting_smtc_stop',
+        'bilisten_smtc_stop',
       ),
       _pollEventsOverride = null {
     final crt = DynamicLibrary.open('msvcrt.dll');
@@ -123,8 +123,8 @@ class NativeSmtcBridge implements SmtcBridge {
 
   bool _stopped = false;
 
-  /// 尝试加载 `biting_smtc.dll`；文件缺失或导出函数不齐时返回 null 而不抛异常。
-  static NativeSmtcBridge? tryOpen({String libraryName = 'biting_smtc.dll'}) {
+  /// 尝试加载 `bilisten_smtc.dll`；文件缺失或导出函数不齐时返回 null 而不抛异常。
+  static NativeSmtcBridge? tryOpen({String libraryName = 'bilisten_smtc.dll'}) {
     try {
       final lib = DynamicLibrary.open(libraryName);
       return NativeSmtcBridge._(lib);
@@ -137,7 +137,7 @@ class NativeSmtcBridge implements SmtcBridge {
     final bytes = utf8.encode(value);
     final ptr = _malloc(bytes.length + 1);
     if (ptr == nullptr) {
-      throw StateError('biting_smtc: UTF-8 缓冲分配失败');
+      throw StateError('bilisten_smtc: UTF-8 缓冲分配失败');
     }
     final view = ptr.asTypedList(bytes.length + 1);
     view.setRange(0, bytes.length, bytes);

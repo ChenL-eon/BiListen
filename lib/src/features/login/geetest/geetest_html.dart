@@ -14,7 +14,7 @@ import '../../../data/bili/web_login_repository.dart';
 String buildAndroidGeetestHtml(GeetestChallenge challenge) {
   return _buildHtml(
     challenge,
-    bridgeSendJs: "if (window.BiTingGeetest && typeof window.BiTingGeetest.postMessage === 'function') { window.BiTingGeetest.postMessage(m); }",
+    bridgeSendJs: "if (window.BiListenGeetest && typeof window.BiListenGeetest.postMessage === 'function') { window.BiListenGeetest.postMessage(m); }",
     autoVerify: true,
   );
 }
@@ -46,7 +46,7 @@ String _buildHtml(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>BiTing 安全验证</title>
+<title>BiListen 安全验证</title>
 <style>
   body { margin: 0; background: #F6F8F4; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; color: #171A18; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
   .card { background: #FFFFFF; border: 1px solid #E7ECE6; border-radius: 20px; padding: 28px 24px; max-width: 360px; width: calc(100% - 48px); text-align: center; box-shadow: 0 8px 30px rgba(14,107,79,0.08); }
@@ -63,7 +63,7 @@ String _buildHtml(
 <body>
 <div class="card" id="card">
   <h2>B 站账号安全验证</h2>
-  <p>完成极验官方图形验证（滑块或点选，以页面实际显示为准）后，将自动返回 BiTing 继续登录。</p>
+  <p>完成极验官方图形验证（滑块或点选，以页面实际显示为准）后，将自动返回 BiListen 继续登录。</p>
   <div id="status">正在加载安全验证组件…</div>
   <div id="gt_mount"></div>
   <button id="btn" disabled>加载中…</button>
@@ -98,7 +98,7 @@ String _buildHtml(
     if (finished) return;
     finished = true;
     rawSend({type: 'cancel'});
-    showDoneView('已退出本次验证', '请回到 BiTing 窗口，可重新发起验证或直接关闭本页。');
+    showDoneView('已退出本次验证', '请回到 BiListen 窗口，可重新发起验证或直接关闭本页。');
   });
 
   var scriptLoading = false;
@@ -201,7 +201,7 @@ String _buildHtml(
           }
           finished = true;
           rawSend({type: 'success', validate: v.geetest_validate, seccode: v.geetest_seccode});
-          showDoneView('验证已完成', '请回到 BiTing 窗口继续登录操作，本标签页现在可以直接关闭。');
+          showDoneView('验证已完成', '请回到 BiListen 窗口继续登录操作，本标签页现在可以直接关闭。');
         });
         captchaObj.onError(function(e) {
           if (finished) return;

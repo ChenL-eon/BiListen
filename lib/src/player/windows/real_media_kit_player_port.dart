@@ -13,7 +13,7 @@ import 'media_kit_player_port.dart';
 /// - [mk.Media] 的 `httpHeaders` 会写入 mpv `http-header-fields`（桌面 UA/Referer/Origin/Cookie 有效），
 ///   `start` 会在文件 `start-file` 时设为 mpv `start` 属性（从指定秒数起播，无需手动再 seek）；
 /// - `PlaylistMode.none` 对应 `loop-file=no` 与 `loop-playlist=no`，确保引擎层绝不自行循环，
-///   单曲/列表/随机循环统一由上层 `BitingPlaybackService` 处理。
+///   单曲/列表/随机循环统一由上层 `BiListenPlaybackService` 处理。
 class RealMediaKitPlayerPort implements MediaKitPlayerPort {
   RealMediaKitPlayerPort() {
     _initFuture = _init();
@@ -41,7 +41,7 @@ class RealMediaKitPlayerPort implements MediaKitPlayerPort {
     final player = mk.Player(
       configuration: const mk.PlayerConfiguration(
         // Windows 系统音量合成器中显示的应用名称。
-        title: 'BiTing',
+        title: 'BiListen',
         // 纯音频模式：无视频输出、关闭 mpv 屏幕控制条与字幕渲染（红线：不做视频画面）。
         vo: 'null',
         osc: false,
@@ -60,7 +60,7 @@ class RealMediaKitPlayerPort implements MediaKitPlayerPort {
       player.stream.error.listen((v) => _safeAdd(_errorC, v)),
     ]);
 
-    // 关闭引擎层循环，统一交给 BitingPlaybackService。
+    // 关闭引擎层循环，统一交给 BiListenPlaybackService。
     await player.setPlaylistMode(mk.PlaylistMode.none);
   }
 

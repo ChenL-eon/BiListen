@@ -6,9 +6,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:biting/src/data/bili/bili_client.dart';
-import 'package:biting/src/data/lyrics/lyric_models.dart';
-import 'package:biting/src/data/lyrics/lyrics_repository.dart';
+import 'package:bilisten/src/data/bili/bili_client.dart';
+import 'package:bilisten/src/data/lyrics/lyric_models.dart';
+import 'package:bilisten/src/data/lyrics/lyrics_repository.dart';
 
 Future<void> main() async {
   var failed = 0;

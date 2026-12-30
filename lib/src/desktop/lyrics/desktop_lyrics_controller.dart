@@ -44,7 +44,7 @@ class DesktopLyricsController {
   int _fontScale = 100;
 
   List<LyricLine> _lines = const <LyricLine>[];
-  String _emptyStatusText = 'BiTing 桌面歌词 · 播放音乐自动匹配';
+  String _emptyStatusText = 'BiListen 桌面歌词 · 播放音乐自动匹配';
 
   String _lastCur = '\u0000';
   String _lastNext = '\u0000';

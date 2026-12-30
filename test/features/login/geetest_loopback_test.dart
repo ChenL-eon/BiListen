@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/core/constants/bili_constants.dart';
-import 'package:biting/src/data/bili/web_login_repository.dart';
-import 'package:biting/src/features/login/geetest/geetest_bridge.dart';
-import 'package:biting/src/features/login/geetest/geetest_html.dart';
-import 'package:biting/src/features/login/geetest/windows_loopback_geetest.dart';
+import 'package:bilisten/src/core/constants/bili_constants.dart';
+import 'package:bilisten/src/data/bili/web_login_repository.dart';
+import 'package:bilisten/src/features/login/geetest/geetest_bridge.dart';
+import 'package:bilisten/src/features/login/geetest/geetest_html.dart';
+import 'package:bilisten/src/features/login/geetest/windows_loopback_geetest.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 不使用系统代理访问本地回环，避免本机代理软件拦截 127.0.0.1 随机端口。
@@ -44,7 +44,7 @@ void main() {
       expect(html, contains("product: 'bind'"));
       expect(html, contains("captchaObj.appendTo('#gt_mount')"));
       expect(html, isNot(contains("product: 'popup'")));
-      expect(html, contains('BiTingGeetest.postMessage'));
+      expect(html, contains('BiListenGeetest.postMessage'));
       expect(html, contains('geetest_validate'));
       expect(html, contains('geetest_seccode'));
 

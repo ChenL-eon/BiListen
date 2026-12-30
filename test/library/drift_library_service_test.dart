@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:biting/src/data/db/app_database.dart';
-import 'package:biting/src/data/library/drift_library_service.dart';
-import 'package:biting/src/data/library/library_models.dart';
+import 'package:bilisten/src/data/db/app_database.dart';
+import 'package:bilisten/src/data/library/drift_library_service.dart';
+import 'package:bilisten/src/data/library/library_models.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -257,7 +257,7 @@ void main() {
 
   test('真实磁盘文件持久化：关闭数据库（模拟杀进程）后重新打开，收藏与断点进度原样保留', () async {
     final tmpDir = await Directory.systemTemp.createTemp('biting_stage5_test_');
-    final file = File('${tmpDir.path}/biting_local.sqlite');
+    final file = File('${tmpDir.path}/bilisten_local.sqlite');
     try {
       // 第一次打开写入数据
       final db1 = AppDatabase.withExecutor(NativeDatabase(file));

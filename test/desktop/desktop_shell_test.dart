@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:biting/src/desktop/desktop_gateways.dart';
-import 'package:biting/src/desktop/desktop_models.dart';
-import 'package:biting/src/desktop/desktop_shell_providers.dart';
-import 'package:biting/src/desktop/desktop_shell_service.dart';
-import 'package:biting/src/desktop/desktop_shell_storage.dart';
-import 'package:biting/src/desktop/desktop_startup.dart';
-import 'package:biting/src/desktop/smtc/native_smtc_bridge.dart';
-import 'package:biting/src/desktop/smtc/smtc_controller.dart';
-import 'package:biting/src/player/playback_service.dart';
+import 'package:bilisten/src/desktop/desktop_gateways.dart';
+import 'package:bilisten/src/desktop/desktop_models.dart';
+import 'package:bilisten/src/desktop/desktop_shell_providers.dart';
+import 'package:bilisten/src/desktop/desktop_shell_service.dart';
+import 'package:bilisten/src/desktop/desktop_shell_storage.dart';
+import 'package:bilisten/src/desktop/desktop_startup.dart';
+import 'package:bilisten/src/desktop/smtc/native_smtc_bridge.dart';
+import 'package:bilisten/src/desktop/smtc/smtc_controller.dart';
+import 'package:bilisten/src/player/playback_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -488,7 +488,7 @@ void main() {
 
       expect(win.listenerCount, 1);
       expect(tray.initialized, isTrue);
-      expect(tray.tooltip, 'BiTing');
+      expect(tray.tooltip, 'BiListen');
       expect(tray.playPauseLabel, '播放');
       expect(hotkeys.registerCalls, 1);
 

@@ -1,4 +1,4 @@
-package com.biting.app
+package com.bilisten.app
 
 import android.Manifest
 import android.content.pm.PackageManager

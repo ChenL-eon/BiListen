@@ -11,7 +11,7 @@ import 'smtc/smtc_controller.dart';
 ///
 /// 负责把「窗口 / 托盘 / 全局热键」三个原生网关与「播放服务」连接起来，
 /// 并处理：
-/// - 关闭按钮最小化到托盘（默认开启）与托盘「退出 BiTing」真正退出；
+/// - 关闭按钮最小化到托盘（默认开启）与托盘「退出 BiListen」真正退出；
 /// - 最小化按钮默认普通最小化（进任务栏），可选开关开启后缩进托盘；
 /// - 窗口位置与尺寸去抖记忆、最大化状态记忆与还原后正常尺寸恢复、最小化 -32000 坐标免疫；
 /// - 全局媒体键与备用组合键控制播放，托盘菜单播放/暂停文案实时同步；
@@ -177,7 +177,7 @@ class DesktopShellService {
         },
       );
       if (ok) {
-        trayGateway.setTooltip('BiTing');
+        trayGateway.setTooltip('BiListen');
         _refreshTrayLyricsLabels();
       }
       return ok;
@@ -444,7 +444,7 @@ class DesktopShellService {
     _registerHotkeysByPolicy();
   }
 
-  /// 托盘「退出 BiTing」入口：保存窗口位置 → 清理热键与托盘图标 → 请求原生关闭窗口退出进程。
+  /// 托盘「退出 BiListen」入口：保存窗口位置 → 清理热键与托盘图标 → 请求原生关闭窗口退出进程。
   ///
   /// 不会调用 `exit(0)` 或 kill 进程，确保 SQLite 落盘与 libmpv 资源随 Flutter runner 正常释放。
   Future<void> quitApplication() async {

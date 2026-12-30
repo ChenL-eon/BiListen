@@ -10,7 +10,7 @@ import '../../data/library/library_models.dart';
 import '../../data/library/library_service.dart';
 
 /// 本地数据库 Provider：
-/// - 生产环境：应用文档目录下的文件库 `biting_local.sqlite`；
+/// - 生产环境：应用文档目录下的文件库 `bilisten_local.sqlite`；
 /// - `flutter test` 环境（`FLUTTER_TEST=true`）：每个容器独立的内存 SQLite，
 ///   避免旧 Widget 测试因未 mock `path_provider` 平台通道而抛 MissingPluginException。
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

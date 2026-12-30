@@ -201,7 +201,7 @@ class SmtcController {
     final title = track.displayTitle;
     final artist = (track.upName != null && track.upName!.trim().isNotEmpty)
         ? track.upName!.trim()
-        : 'BiTing';
+        : 'BiListen';
 
     try {
       bridge.setMetadata(

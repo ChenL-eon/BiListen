@@ -1,5 +1,5 @@
-name: biting
-description: "BiTing — B 站音源跨端音乐播放器（Android + Windows）"
+name: bilisten
+description: "BiListen — B 站音源跨端音乐播放器（Android + Windows）"
 publish_to: 'none'
 
 version: 0.1.0+1
@@ -62,3 +62,4 @@ flutter:
   uses-material-design: true
   assets:
     - windows/runner/resources/app_icon.ico
+    - assets/brand/bilisten_logo.png

@@ -38,7 +38,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $rel = "build/windows/x64/runner/Release"
-          $required = @("$rel/biting.exe", "$rel/flutter_windows.dll", "$rel/libmpv-2.dll", "$rel/media_kit_libs_windows_audio_plugin.dll", "$rel/data/app.so", "$rel/cnativeapi.dll", "$rel/biting_smtc.dll", "$rel/biting_lyrics.dll", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")
+          $required = @("$rel/bilisten.exe", "$rel/flutter_windows.dll", "$rel/libmpv-2.dll", "$rel/media_kit_libs_windows_audio_plugin.dll", "$rel/data/app.so", "$rel/cnativeapi.dll", "$rel/bilisten_smtc.dll", "$rel/bilisten_lyrics.dll", "$rel/data/flutter_assets/windows/runner/resources/app_icon.ico")
           foreach ($f in $required) {
             if (-not (Test-Path $f)) {
               Write-Error "Missing required bundle file: $f"
@@ -50,8 +50,8 @@ jobs:
           Get-ChildItem $rel -Filter *.dll | ForEach-Object { Write-Host "DLL: $($_.Name)" }
           Copy-Item "tool/windows_package_note.txt" "$rel/README.txt" -Force
           $ver = (python tool/release_tool.py version).Trim()
-          $zipName = "BiTing-$ver-windows-x64.zip"
-          Get-ChildItem -Path . -Filter "BiTing-*-windows-x64.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
+          $zipName = "BiListen-$ver-windows-x64.zip"
+          Get-ChildItem -Path . -Filter "BiListen-*-windows-x64.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
           $zipFull = Join-Path (Get-Location).Path $zipName
           $relFull = (Resolve-Path $rel).Path
           if (Test-Path $zipFull) { Remove-Item $zipFull -Force }
@@ -67,9 +67,9 @@ jobs:
       - name: Upload Windows zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BiTing-windows-x64-portable
+          name: BiListen-windows-x64-portable
           path: |
-            BiTing-*-windows-x64.zip
+            BiListen-*-windows-x64.zip
             windows-zip-md5.txt
           if-no-files-found: error
           retention-days: 14

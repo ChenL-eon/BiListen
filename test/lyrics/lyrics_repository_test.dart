@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/data/bili/cookie/cookie_store.dart';
-import 'package:biting/src/data/lyrics/lyric_models.dart';
-import 'package:biting/src/data/lyrics/lyrics_repository.dart';
+import 'package:bilisten/src/data/bili/cookie/cookie_store.dart';
+import 'package:bilisten/src/data/lyrics/lyric_models.dart';
+import 'package:bilisten/src/data/lyrics/lyrics_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

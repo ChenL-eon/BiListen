@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:biting/src/core/error/bili_exception.dart';
-import 'package:biting/src/data/bili/bili_providers.dart';
-import 'package:biting/src/data/bili/cloud_library_repository.dart';
-import 'package:biting/src/features/library/cloud_library_providers.dart';
-import 'package:biting/src/features/login/auth_controller.dart';
-import 'package:biting/src/data/bili/models/bili_models.dart';
+import 'package:bilisten/src/core/error/bili_exception.dart';
+import 'package:bilisten/src/data/bili/bili_providers.dart';
+import 'package:bilisten/src/data/bili/cloud_library_repository.dart';
+import 'package:bilisten/src/features/library/cloud_library_providers.dart';
+import 'package:bilisten/src/features/login/auth_controller.dart';
+import 'package:bilisten/src/data/bili/models/bili_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
