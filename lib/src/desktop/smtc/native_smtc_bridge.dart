@@ -63,7 +63,8 @@ class NativeSmtcBridge implements SmtcBridge {
           ),
       _stop = lib.lookupFunction<_StopNative, void Function()>(
         'biting_smtc_stop',
-      ) {
+      ),
+      _pollEventsOverride = null {
     final crt = DynamicLibrary.open('msvcrt.dll');
     _malloc = crt.lookupFunction<_MallocNative, Pointer<Uint8> Function(int)>(
       'malloc',
@@ -75,6 +76,34 @@ class NativeSmtcBridge implements SmtcBridge {
 
   late final Pointer<Uint8> Function(int) _malloc;
   late final void Function(Pointer<Uint8>) _free;
+  late final List<SmtcEvent> Function()? _pollEventsOverride;
+
+  /// 测试专用构造器：注入原生函数闭包验证启停状态机，不加载真实 DLL、不解引用任何原生指针，跨平台可跑。
+  /// 生产环境一律使用 [tryOpen]。
+  NativeSmtcBridge.forTesting({
+    required int Function(int) onStart,
+    required int Function(int) onSetEnabled,
+    required void Function() onStop,
+    required List<SmtcEvent> Function() onPollEvents,
+  }) : _start = onStart,
+       _setEnabled = onSetEnabled,
+       _setMetadata = _unusedSetMetadata,
+       _setPlayback = _unusedSetPlayback,
+       _pollEvent = _unusedPollEvent,
+       _stop = onStop,
+       _pollEventsOverride = onPollEvents;
+
+  static void _unusedSetMetadata(
+    Pointer<Uint8> a,
+    Pointer<Uint8> b,
+    Pointer<Uint8> c,
+    int d,
+    int e,
+    int f,
+    Pointer<Uint8> g,
+  ) {}
+  static void _unusedSetPlayback(int a, int b, int c) {}
+  static int _unusedPollEvent(Pointer<Int64> p) => 0;
 
   final int Function(int) _start;
   final int Function(int) _setEnabled;
@@ -119,7 +148,13 @@ class NativeSmtcBridge implements SmtcBridge {
   @override
   bool start(int hwnd) {
     try {
-      return _start(hwnd) != 0;
+      final ok = _start(hwnd) != 0;
+      if (ok) {
+        // 关键：关闭后重新开启必须复位停止标记，否则 pollEvents 永远短路返回空、
+        // 二次 stop 也不会真正调用原生停止函数，导致原生工作线程与 SMTC 会话泄漏。
+        _stopped = false;
+      }
+      return ok;
     } on Object {
       return false;
     }
@@ -144,11 +179,15 @@ class NativeSmtcBridge implements SmtcBridge {
     required bool canNext,
     required bool canPrevious,
   }) {
-    final pTitle = _allocCString(title);
-    final pArtist = _allocCString(artist);
-    final pCover = _allocCString(coverUrl ?? '');
-    final pCoverPath = _allocCString(coverPath ?? '');
+    Pointer<Uint8>? pTitle;
+    Pointer<Uint8>? pArtist;
+    Pointer<Uint8>? pCover;
+    Pointer<Uint8>? pCoverPath;
     try {
+      pTitle = _allocCString(title);
+      pArtist = _allocCString(artist);
+      pCover = _allocCString(coverUrl ?? '');
+      pCoverPath = _allocCString(coverPath ?? '');
       _setMetadata(
         pTitle,
         pArtist,
@@ -161,10 +200,10 @@ class NativeSmtcBridge implements SmtcBridge {
     } on Object {
       // 忽略原生调用异常。
     } finally {
-      _free(pTitle);
-      _free(pArtist);
-      _free(pCover);
-      _free(pCoverPath);
+      if (pTitle != null) _free(pTitle);
+      if (pArtist != null) _free(pArtist);
+      if (pCover != null) _free(pCover);
+      if (pCoverPath != null) _free(pCoverPath);
     }
   }
 
@@ -188,6 +227,8 @@ class NativeSmtcBridge implements SmtcBridge {
   @override
   List<SmtcEvent> pollEvents() {
     if (_stopped) return const <SmtcEvent>[];
+    final override = _pollEventsOverride;
+    if (override != null) return override();
     final pVal = _malloc(8).cast<Int64>();
     final out = <SmtcEvent>[];
     try {

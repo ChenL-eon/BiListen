@@ -258,4 +258,119 @@ void main() {
       service.dispose();
     });
   });
+
+  group('9D 回归修复专项', () {
+    test('极验 HTML 非阻塞加载：不在 head 同步引入 script，含 12s 超时与手动重载且保留官方 bind 挂载', () {
+      final html = buildLoopbackGeetestHtml(challenge, 'sid_check');
+      expect(
+        html.contains('<script src='),
+        isFalse,
+        reason: 'head 禁止同步 script 阻塞首屏导致白屏',
+      );
+      expect(html, contains("document.createElement('script')"));
+      expect(html, contains(BiliConstants.geetestScriptUrl));
+      expect(html, contains('12000'));
+      expect(html, contains('重新加载安全组件'));
+      expect(html, contains("product: 'bind'"));
+      expect(html, contains("captchaObj.appendTo('#gt_mount')"));
+      // 「暂不验证」按钮仍在 HTML body 静态结构内，首屏立即可点
+      expect(html, contains('id="later">暂不验证'));
+    });
+
+    test('bind 异步等待窗口期被 cancelActive 取消：不弹浏览器、不泄漏监听端口', () async {
+      final openedUrls = <String>[];
+      final gate = Completer<void>();
+      final bindStarted = Completer<int>();
+      var leakedServerPort = 0;
+
+      final service = WindowsGeetestService(
+        openUrl: (url) async => openedUrls.add(url),
+        bindServer: (address, port) async {
+          final server = await HttpServer.bind(address, port);
+          leakedServerPort = server.port;
+          if (!bindStarted.isCompleted) bindStarted.complete(server.port);
+          await gate.future;
+          return server;
+        },
+      );
+
+      final f = service.start(challenge);
+      final port = await bindStarted.future.timeout(const Duration(seconds: 3));
+      expect(port, greaterThan(0));
+
+      // 在 HttpServer.bind 已完成但 Future 尚未返回 session 的窗口期取消
+      service.cancelActive();
+      final r = await f.timeout(const Duration(seconds: 3));
+      expect(r.status, GeetestBridgeStatus.cancelled);
+
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(openedUrls, isEmpty, reason: '已取消会话绝不能再拉起浏览器标签页');
+      expect(service.hasActiveSession, isFalse);
+      await expectLater(
+        httpGet(Uri.parse('http://127.0.0.1:$leakedServerPort/')),
+        throwsA(isA<SocketException>()),
+        reason: '窗口期取消后必须立即关闭刚 bind 的端口，杜绝孤儿监听',
+      );
+      service.dispose();
+    });
+
+    test('bind 异步等待窗口期连续 start 两次：仅第二次弹浏览器，第一次绑定端口被立即关闭', () async {
+      final openedUrls = <String>[];
+      var callIndex = 0;
+      final firstGate = Completer<void>();
+      final firstBound = Completer<int>();
+      var firstPort = 0;
+
+      final service = WindowsGeetestService(
+        openUrl: (url) async => openedUrls.add(url),
+        bindServer: (address, port) async {
+          final idx = callIndex++;
+          final server = await HttpServer.bind(address, port);
+          if (idx == 0) {
+            firstPort = server.port;
+            firstBound.complete(server.port);
+            await firstGate.future;
+          }
+          return server;
+        },
+      );
+
+      final f1 = service.start(challenge);
+      await firstBound.future.timeout(const Duration(seconds: 3));
+
+      // 第一次仍卡在 bind 返回前，立即发起第二次 start
+      final f2 = service.start(challenge);
+      final r1 = await f1.timeout(const Duration(seconds: 3));
+      expect(r1.status, GeetestBridgeStatus.cancelled);
+
+      firstGate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(openedUrls, hasLength(1), reason: '只有活跃的第二会话允许弹浏览器');
+      await expectLater(
+        httpGet(Uri.parse('http://127.0.0.1:$firstPort/')),
+        throwsA(isA<SocketException>()),
+        reason: '被抢占的第一会话端口必须关闭',
+      );
+
+      final u2 = Uri.parse(openedUrls.single);
+      await httpGet(
+        u2.replace(
+          path: '/cb',
+          queryParameters: {
+            'sid': u2.queryParameters['sid'],
+            'payload': jsonEncode({
+              'type': 'success',
+              'validate': 'v_second',
+              'seccode': 'v_second|jordan',
+            }),
+          },
+        ),
+      );
+      expect((await f2.timeout(const Duration(seconds: 3))).isSuccess, isTrue);
+      service.dispose();
+    });
+  });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,20 @@ class _FixedAuthController extends AuthController {
 
   @override
   AuthState build() => _state;
+}
+
+class _MutableAuthController extends AuthController {
+  _MutableAuthController(this._current);
+
+  AuthState _current;
+
+  @override
+  AuthState build() => _current;
+
+  void setAuth(AuthState next) {
+    _current = next;
+    state = next;
+  }
 }
 
 void main() {
@@ -295,5 +310,167 @@ void main() {
         reason: 'resource/list 无 cid，播放前由详情补全',
       );
     }
+  });
+
+  group('9A 云端历史并发与登出回归', () {
+    Map<String, dynamic> pagePayload(List<String> bvids, int maxCursor) {
+      return {
+        'code': 0,
+        'data': {
+          'cursor': {
+            'max': maxCursor,
+            'view_at': 1766998800,
+            'business': 'archive',
+          },
+          'list': [
+            for (var i = 0; i < bvids.length; i++)
+              {
+                'title': '曲目_${bvids[i]}',
+                'long_title': '',
+                'cover': '',
+                'duration': 200,
+                'author_name': 'UP',
+                'view_at': 1766998800 - i,
+                'progress': 10,
+                'history': {
+                  'oid': 1000 + i,
+                  'bvid': bvids[i],
+                  'cid': 2000 + i,
+                  'business': 'archive',
+                },
+              },
+          ],
+        },
+      };
+    }
+
+    test('慢速 loadMore 在 refresh 之后迟到返回时直接丢弃，绝不回滚覆盖新首屏', () async {
+      final slowMoreGate = Completer<void>();
+      final loadMoreStarted = Completer<void>();
+      var cursorHits = 0;
+
+      final adapter = FakeHttpClientAdapter((options) async {
+        if (!options.uri.path.contains('history/cursor')) {
+          return jsonResponse({'code': 0, 'data': {}});
+        }
+        cursorHits++;
+        if (cursorHits == 1) {
+          return jsonResponse(pagePayload(['BVold1', 'BVold2'], 111));
+        }
+        if (cursorHits == 2) {
+          if (!loadMoreStarted.isCompleted) loadMoreStarted.complete();
+          await slowMoreGate.future;
+          return jsonResponse(pagePayload(['BVold2', 'BVold3'], 222));
+        }
+        return jsonResponse(pagePayload(['BVfresh1'], 0));
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          biliClientProvider.overrideWithValue(buildFakeClient(adapter)),
+          authStateProvider.overrideWith(
+            () => _FixedAuthController(
+              const AuthState(
+                isInitializing: false,
+                profile: UserProfile(mid: 1, uname: 'u', faceUrl: ''),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(cloudHistoryProvider.future);
+      final initial = container.read(cloudHistoryProvider).value!;
+      expect(initial.items.map((e) => e.bvid), ['BVold1', 'BVold2']);
+      expect(initial.hasMore, isTrue);
+
+      final loadFuture = container
+          .read(cloudHistoryProvider.notifier)
+          .loadMore();
+      await loadMoreStarted.future.timeout(const Duration(seconds: 3));
+
+      // loadMore 尚未返回时执行下拉刷新拿到新首屏
+      await container.read(cloudHistoryProvider.notifier).refresh();
+      expect(
+        container.read(cloudHistoryProvider).value!.items.map((e) => e.bvid),
+        ['BVfresh1'],
+      );
+
+      // 放行旧 loadMore 迟到响应
+      slowMoreGate.complete();
+      await loadFuture.timeout(const Duration(seconds: 3));
+
+      expect(
+        container.read(cloudHistoryProvider).value!.items.map((e) => e.bvid),
+        ['BVfresh1'],
+        reason: '过期的 loadMore 响应不得把新首屏覆盖回旧列表',
+      );
+    });
+
+    test('loadMore 在飞期间退出登录触发 rebuild 后，迟到分页结果绝不写回未登录空态', () async {
+      final slowMoreGate = Completer<void>();
+      final loadMoreStarted = Completer<void>();
+      var cursorHits = 0;
+      final authCtl = _MutableAuthController(
+        const AuthState(
+          isInitializing: false,
+          profile: UserProfile(mid: 1, uname: 'u', faceUrl: ''),
+        ),
+      );
+
+      final adapter = FakeHttpClientAdapter((options) async {
+        if (!options.uri.path.contains('history/cursor')) {
+          return jsonResponse({'code': 0, 'data': {}});
+        }
+        cursorHits++;
+        if (cursorHits == 1) {
+          return jsonResponse(pagePayload(['BVold1', 'BVold2'], 111));
+        }
+        if (!loadMoreStarted.isCompleted) loadMoreStarted.complete();
+        await slowMoreGate.future;
+        return jsonResponse(pagePayload(['BVold3'], 0));
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          biliClientProvider.overrideWithValue(buildFakeClient(adapter)),
+          authStateProvider.overrideWith(() => authCtl),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(cloudHistoryProvider.future);
+      final loadFuture = container
+          .read(cloudHistoryProvider.notifier)
+          .loadMore();
+      await loadMoreStarted.future.timeout(const Duration(seconds: 3));
+
+      // 在请求未返回时退出登录：先等未登录空态收敛，再放行迟到的旧分页响应
+      authCtl.setAuth(const AuthState(isInitializing: false));
+      for (var i = 0; i < 40; i++) {
+        final s = container.read(cloudHistoryProvider);
+        if (!s.isLoading && (s.value?.items.isEmpty ?? true)) break;
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      expect(
+        container.read(cloudHistoryProvider).value?.items ?? const [],
+        isEmpty,
+        reason: '退出登录后云端历史应立即收敛为未登录空态',
+      );
+
+      slowMoreGate.complete();
+      await loadFuture.timeout(const Duration(seconds: 3));
+      for (var i = 0; i < 10; i++) {
+        container.read(cloudHistoryProvider);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(
+        container.read(cloudHistoryProvider).value?.items ?? const [],
+        isEmpty,
+        reason: '退出登录后旧账号的分页响应绝不写回云端历史',
+      );
+    });
   });
 }

@@ -59,7 +59,6 @@ String _buildHtml(
   #later { display: inline-block; margin-top: 16px; font-size: 13px; color: #6D756F; text-decoration: underline; cursor: pointer; }
   #err { color: #D9484C; font-size: 13px; margin-top: 12px; display: none; }
 </style>
-<script src=$scriptUrl></script>
 </head>
 <body>
 <div class="card" id="card">
@@ -102,19 +101,63 @@ String _buildHtml(
     showDoneView('已退出本次验证', '请回到 BiTing 窗口，可重新发起验证或直接关闭本页。');
   });
 
+  var scriptLoading = false;
+
   btn.addEventListener('click', function() {
-    if (captchaObjRef && !finished) {
+    if (finished) return;
+    if (captchaObjRef) {
       try { captchaObjRef.verify(); } catch (_) {}
+    } else if (!scriptLoading) {
+      loadGtScript();
     }
   });
 
-  window.addEventListener('error', function(e) {
-    if (finished) return;
-    if (!captchaObjRef) {
+  // 非阻塞动态加载极验官方脚本：避免 <head> 同步 script 在 CDN 慢响应时阻塞 body 渲染导致白屏、
+  // 连「暂不验证」都不可点。12 秒超时提示并允许手动重试；「暂不验证」始终立即可点。
+  function loadGtScript() {
+    if (finished || scriptLoading) return;
+    scriptLoading = true;
+    btn.disabled = true;
+    btn.textContent = '加载中…';
+    statusEl.textContent = '正在加载安全验证组件…';
+    errEl.style.display = 'none';
+
+    var settled = false;
+    var timeoutTimer = setTimeout(function() {
+      if (settled || finished || captchaObjRef) return;
+      settled = true;
+      scriptLoading = false;
+      statusEl.textContent = '安全组件加载超时，可点击下方按钮重试';
+      btn.disabled = false;
+      btn.textContent = '重新加载安全组件';
       errEl.style.display = 'block';
-      errEl.textContent = '安全验证脚本加载失败，请检查网络后重试或改用扫码登录。';
-    }
-  });
+      errEl.textContent = '访问极验 CDN 超时，请检查网络后点击重试，或直接点「暂不验证」改用扫码登录。';
+    }, 12000);
+
+    var s = document.createElement('script');
+    s.src = $scriptUrl;
+    s.async = true;
+    s.onload = function() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutTimer);
+      scriptLoading = false;
+      startInit();
+    };
+    s.onerror = function() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutTimer);
+      scriptLoading = false;
+      if (finished) return;
+      statusEl.textContent = '安全验证脚本未能加载，可点击重试';
+      btn.disabled = false;
+      btn.textContent = '重新加载安全组件';
+      errEl.style.display = 'block';
+      errEl.textContent = '请确认网络可访问极验 CDN（static.geetest.com）后重试，或点「暂不验证」改用扫码登录。';
+    };
+    document.body.appendChild(s);
+  }
 
   function startInit() {
     if (typeof window.initGeetest !== 'function') {
@@ -183,11 +226,8 @@ String _buildHtml(
     }
   }
 
-  if (document.readyState === 'complete') {
-    startInit();
-  } else {
-    window.addEventListener('load', startInit);
-  }
+  // 内联脚本位于 body 底部，DOM 已就绪，立即触发非阻塞脚本加载，不依赖 window.load。
+  loadGtScript();
 })();
 </script>
 </body>

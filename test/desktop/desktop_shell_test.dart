@@ -7,6 +7,8 @@ import 'package:biting/src/desktop/desktop_shell_providers.dart';
 import 'package:biting/src/desktop/desktop_shell_service.dart';
 import 'package:biting/src/desktop/desktop_shell_storage.dart';
 import 'package:biting/src/desktop/desktop_startup.dart';
+import 'package:biting/src/desktop/smtc/native_smtc_bridge.dart';
+import 'package:biting/src/desktop/smtc/smtc_controller.dart';
 import 'package:biting/src/player/playback_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -798,6 +800,59 @@ void main() {
       expect(DesktopStartupHandoff.consumeStartMaximized(), isTrue);
       expect(DesktopStartupHandoff.consumeStartMaximized(), isFalse);
     });
+  });
+
+  group('SMTC 热键描述 provider 自动刷新回归', () {
+    test(
+      'SMTC 接管与释放物理媒体键时，desktopHotkeysDescriptionProvider 实时重读已注册热键',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        DesktopStartupHandoff.resetForTest();
+        final playback = _FakePlaybackService();
+        final smtcBridge = NativeSmtcBridge.forTesting(
+          onStart: (_) => 1,
+          onSetEnabled: (_) => 1,
+          onStop: () {},
+          onPollEvents: () => const [],
+        );
+        final smtc = SmtcController(
+          playback: playback,
+          bridge: smtcBridge,
+          hwndProvider: () => 1234,
+        );
+        final service = DesktopShellService(
+          windowGateway: _FakeWindowGateway(),
+          trayGateway: _FakeTrayGateway(),
+          hotkeyGateway: _FakeHotkeyGateway(),
+          playback: playback,
+          storage: DesktopShellStorage(),
+          smtcController: smtc,
+        );
+        final container = ProviderContainer(
+          overrides: [desktopShellServiceProvider.overrideWithValue(service)],
+        );
+        addTearDown(() async {
+          container.dispose();
+          await service.dispose();
+        });
+
+        await service.start();
+
+        final initial = container.read(desktopHotkeysDescriptionProvider);
+        expect(initial, contains('媒体键 播放/暂停'));
+
+        // SMTC 初始化就绪接管物理媒体键 → 热键收缩为仅保留 Ctrl+Alt 备用键，说明文案同步刷新
+        smtc.onSmtcActiveChanged?.call(true);
+        final afterSmtcOn = container.read(desktopHotkeysDescriptionProvider);
+        expect(afterSmtcOn, isNot(contains('媒体键 播放/暂停')));
+        expect(afterSmtcOn, contains('Ctrl+Alt+P'));
+
+        // SMTC 关闭 → 恢复物理媒体键热键，说明文案同步恢复
+        smtc.onSmtcActiveChanged?.call(false);
+        final afterSmtcOff = container.read(desktopHotkeysDescriptionProvider);
+        expect(afterSmtcOff, contains('媒体键 播放/暂停'));
+      },
+    );
   });
 }
 

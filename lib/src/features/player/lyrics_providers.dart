@@ -142,6 +142,22 @@ class LyricsController extends Notifier<LyricsViewState> {
         if (!_disposed) _loadTrack(initialTrack, forceRefresh: false);
       });
     }
+
+    // 桌面歌词后开启同步：用户在歌词已加载后开启桌面悬浮歌词开关时，
+    // 立即把当前已匹配歌词推送给桌面歌词窗口，无需等待下一次切歌或重新匹配。
+    // （非 Windows 端 desktopBehaviorPrefsProvider.lyricsEnabled 恒为 false，不会触发推送。）
+    ref.listen(desktopBehaviorPrefsProvider.select((p) => p.lyricsEnabled), (
+      previous,
+      next,
+    ) {
+      if (next && !(previous ?? false)) {
+        Future<void>.microtask(() {
+          if (!_disposed && ref.mounted) {
+            _syncToDesktopLyrics(state);
+          }
+        });
+      }
+    });
     return initialState;
   }
 
@@ -167,8 +183,10 @@ class LyricsController extends Notifier<LyricsViewState> {
     final nextCid = next.cid;
 
     if (currentBvid == next.bvid && currentKey.isNotEmpty) {
-      // 同一 bvid：若仅是从未补齐的 cid（0）补齐为真实 cid，只更新 key 不重新搜索，
-      // 避免起播瞬间重复请求；若 cid 从一个有效值切到另一个有效值（多 P 换集）则重新加载。
+      // 同一 bvid：从未知 cid 补齐为真实 cid 时，更新 key 并用真实 cid 重查一次歌词
+      // （起播 cid 未知时 B 站 CC 因缺 cid 被跳过只能走网易云兜底；补齐 cid 后重查可命中 CC/AI 字幕）。
+      // forceRefresh=false 保证仍优先尊重用户手动选词记忆；_loadTrack 内自增 _loadSeq 自动作废旧 cid=0 在飞请求。
+      // 若 cid 从一个有效值切到另一个有效值（多 P 换集）同样重新加载。
       final cidOnlyFilled =
           (currentCid == null || currentCid == 0) &&
           nextCid != null &&
@@ -176,6 +194,20 @@ class LyricsController extends Notifier<LyricsViewState> {
       if (cidOnlyFilled) {
         final newKey = _resolvedCidKey(next);
         _emit(state.copyWith(trackKey: newKey));
+        // 登录态下 B 站 CC/AI 字幕查询依赖真实 cid（未登录本就不查 CC，无需重搜避免起播重复请求）：
+        // 若当前因 cid 未知未走 CC 或走了网易云兜底，补齐真实 cid 后自动重查一次命中 CC/AI 字幕。
+        final canQueryBiliCc = ref
+            .read(biliClientProvider)
+            .cookieJar
+            .hasSessdata;
+        final hasBiliCcAlready =
+            state.source == LyricSource.bilibiliCc ||
+            state.source == LyricSource.bilibiliAiCc;
+        if (canQueryBiliCc &&
+            !hasBiliCcAlready &&
+            ref.read(lyricsAutoResolveProvider)) {
+          unawaited(_loadTrack(next, forceRefresh: false));
+        }
         return;
       }
       if (_resolvedCidKey(next) == currentKey) return;
@@ -237,6 +269,8 @@ class LyricsController extends Notifier<LyricsViewState> {
       durationMs: durationMs,
       forceRefresh: forceRefresh,
       ignoreSessionCache: ignoreSessionCache,
+      // 切歌后立即作废排队中的网易云搜索/拉词任务，不再空发请求也不占节流配额。
+      shouldSkip: () => _disposed || seq != _loadSeq,
     );
     if (_disposed || seq != _loadSeq || !ref.mounted) return;
     // 二次核对当前播放曲目仍是发起请求时的同一首，防止乱序覆盖。

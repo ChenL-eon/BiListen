@@ -90,6 +90,8 @@ final cloudHistoryProvider =
     );
 
 class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
+  int _generation = 0;
+
   static const CloudHistoryState _empty = CloudHistoryState(
     items: [],
     hasMore: false,
@@ -100,6 +102,13 @@ class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
 
   @override
   Future<CloudHistoryState> build() async {
+    // 每次 build / rebuild（含登出切换账号）递增代数，作废仍在飞的 refresh / loadMore 迟到结果。
+    _generation++;
+    // Riverpod 3 下 provider rebuild 会新建 Notifier 实例并先执行旧实例注册的 onDispose 回调：
+    // 在 onDispose 中递增本（旧）实例的代数，确保绑定在旧实例上的在飞请求闭包看到 gen != _generation 而丢弃。
+    ref.onDispose(() {
+      _generation++;
+    });
     final auth = ref.watch(authStateProvider);
     if (!auth.isLoggedIn) return _empty;
     final repo = ref.watch(cloudLibraryRepositoryProvider);
@@ -108,15 +117,20 @@ class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
   }
 
   Future<void> refresh() async {
+    final gen = ++_generation;
     final auth = ref.read(authStateProvider);
     if (!auth.isLoggedIn) {
-      state = const AsyncData(_empty);
+      if (ref.mounted) state = const AsyncData(_empty);
       return;
     }
     final repo = ref.read(cloudLibraryRepositoryProvider);
-    state = await AsyncValue.guard(
+    final next = await AsyncValue.guard(
       () async => CloudHistoryState.fromFirstPage(await repo.fetchHistory()),
     );
+    // 过期 refresh 结果不覆盖更新的列表。
+    if (ref.mounted && gen == _generation) {
+      state = next;
+    }
   }
 
   /// 触底加载下一页（游标 `max/view_at/business` 来自上一页响应）。
@@ -127,6 +141,7 @@ class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
     final auth = ref.read(authStateProvider);
     if (!auth.isLoggedIn) return;
 
+    final gen = _generation;
     final repo = ref.read(cloudLibraryRepositoryProvider);
     state = AsyncData(current.copyWith(isLoadingMore: true));
     try {
@@ -135,7 +150,8 @@ class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
         viewAt: current.viewAt,
         business: current.business,
       );
-      if (!ref.mounted) return;
+      // 若期间发生了 refresh / rebuild / 登出，当前 state 与游标已不属于本次请求快照，直接丢弃。
+      if (!ref.mounted || gen != _generation) return;
       final merged = <CloudHistoryItem>[...current.items];
       final seen = {
         for (final e in current.items) '${e.bvid}|${e.cid}|${e.viewAt}',
@@ -154,9 +170,9 @@ class CloudHistoryController extends AsyncNotifier<CloudHistoryState> {
         ),
       );
     } catch (_) {
-      if (ref.mounted) {
-        state = AsyncData(current.copyWith(isLoadingMore: false));
-      }
+      // 过期请求的失败不再把已刷新的新列表回滚成旧快照，也不再抛错弹误导性 SnackBar。
+      if (!ref.mounted || gen != _generation) return;
+      state = AsyncData(current.copyWith(isLoadingMore: false));
       rethrow;
     }
   }

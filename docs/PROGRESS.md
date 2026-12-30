@@ -4,8 +4,8 @@
 
 ## 当前状态
 - 最后更新：2026-12-30
-- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 开发与协议/桌面非提交段验收全部完成**。9A（B 站云端收藏夹/云端历史只读）已本地 commit `a71bf06`；9B（Windows SMTC 系统媒体面板）已本地 commit `ea1f197` 并完成系统级实机验收；9C（双端行级 LRC 歌词展示 + Windows 桌面悬浮歌词）已本地 commit `1390019`；**9D（账号密码/短信验证码登录，扫码仍为默认主入口）已完成开发、237/237 全量测试、线上参数只读冒烟与本机 Windows Release「非提交段」实机验证（含 CDP 定位并修复极验 `bind + appendTo` 弹层缺陷），随本条 PROGRESS 一并本地 commit**。登录真实凭据提交/手动图形验证/真实短信登录、二期 Android 装机与 9C 登录态 CC 字幕等留待用户亲手验收。
-- Git 基线：本文件提交前 `main` `HEAD = 1390019`（9C），父提交 `ea1f197`（9B），再前 `a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A、9B、9C 及本次 9D 本地提交均未 push、未打新 tag**（未经用户明确确认绝不 push / 打 tag）。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
+- 当前阶段：**v0.1.0 已正式发布；二期 4 项 9A → 9B → 9C → 9D 已本地 commit（`a71bf06` / `ea1f197` / `1390019` / `90202d4`）；2026-12-30 对二期改动完成代码与孤儿进程审计并修复报告内高/中/低危项（详见下文「二期 9A~9D 代码审计与缺陷修复」），当前修复在工作区未 commit**。自检：`flutter analyze lib test tool` 0 issue、`flutter test` **250/250 全绿**（新增 13 项跨平台回归测试），登出并发回归单测连跑 5 次全稳过，本机无 `biting` / `flutter_tester` / `adb` 等孤儿进程残留。真实密码/手动极验/真实短信登录、登录后私密云端与 B 站 CC 字幕命中、二期 Android 正式签名包真机验收及本轮修复的 Windows 实机复验均**未执行，留待用户亲手验收**。
+- Git 基线：当前 `main` `HEAD = 90202d4`（9D），父提交 `1390019`（9C）、`ea1f197`（9B）、`a71bf06`（9A），`origin/main` 仍在 `bdd6991`；正式 tag `v0.1.0` 指向出包提交 `709d672` 不动。**9A~9D 四个本地 commit 与本次工作区审计修复均未 push、未打新 tag；本次审计修复连本地 commit 也暂未做，等用户拍板**。3 个 `windows/flutter/generated_plugin_registrant.*` / `generated_plugins.cmake` 仅 CRLF 差异不入提交。
 
 ## 各阶段进度
 - [x] 阶段 0：需求冻结与文档（PRD / AGENTS / API / PROGRESS，包名 BiTing）
@@ -786,7 +786,37 @@
   5. 登录后联动验收项（可登录后顺手一起做）：9A 私密云端收藏夹/云端播放历史拉取、9C 登录态 B 站 CC/AI 字幕命中、9B 托盘右键「退出 BiTing」物理点击；用户日常 Edge 里此前验证留下的 `BiTing 安全验证`（127.0.0.1 回环地址）标签页可直接关闭（对应临时端口均已关闭，不影响后续使用）。
   6. 按约定**仅本地 commit，未 push、未打 tag**（9A~9D 四个本地 commit 是否 push、是否发二期版本由用户拍板）。
 
+## 二期 9A~9D 代码审计与缺陷修复（2026-12-30）
+
+### 审计结论与修复清单（零新增依赖，未改公共接口契约）
+- **9B Windows SMTC 与桌面热键**
+  1. 修复 SMTC 会话被 `stop()` 停止后再次开启无法恢复事件轮询（`_stopped` 标志在 `start` 成功后正确复位）；
+  2. 设置页 SMTC 开关切换后「物理媒体键归属」文案不刷新：新增 `hotkeysRevisionStream` 在热键按策略重注册后广播，桌面热键描述 provider 监听并自刷新；
+  3. `NativeSmtcBridge` 新增纯 Dart `forTesting` 构造器（测试不加载 DLL、不解引用原生指针），并给 `setMetadata` 补空指针保护。
+- **9D 密码/短信登录与极验回环**
+  4. 回环 `HttpServer.bind` 异步等待窗口期被 `cancelActive()` 或连续第二次 `start()` 取消：改为同步创建 completer 立即返回 `completer.future`，bind 迟到完成后立即检查 `_finished` 并 `close(force: true)` 关端口，绝不弹浏览器也不泄漏监听端口；
+  5. 回环页面 `/cb` 回调处理包 `try/finally`，确保响应处理异常时也回传回调并关闭端口；HTTP 请求订阅显式取消；
+  6. 极验 HTML 移除阻塞式 `<script src=...>` 标签，改为页面内动态 `script` 加载官方 `gt.0.4.9.js`（`https: true`）+ 12s 加载超时提示与手动重载按钮，失败不再白屏卡死；保留 `product: 'bind'` + `appendTo('#gt_mount')` + 300ms 自动 `verify` + 手动按钮 +「暂不验证」与 `onClose` 语义；
+  7. `web_login_repository` 登录响应 `data.status == null` 时明确抛 `BiliApiException(-65504)`，杜绝 CookieJar 残留旧 `SESSDATA` 被误判为登录成功。
+- **9A 云端只读并发与分页**
+  8. 云端历史 `_generation` 代数守卫：`refresh`/`build` 递增代数，迟到 `loadMore` 结果与失败回滚在 `ref.mounted` 与代数不一致时直接丢弃；`build` 中 `ref.onDispose` 同步递增旧代数，拦截登出/rebuild 在途旧实例写回；
+  9. 收藏夹二级页引入 `_requestSeq` 请求序号丢弃过期首屏/翻页响应，首屏与分页按条目 `id` 去重合并（分页列表下标隔项结构保持不变）。
+- **9C 歌词链路与桌面歌词联动**
+  10. 网易云兜底串行队列支持 `shouldSkip` 过期跳过：切歌后排队中的旧歌任务在真正执行请求前直接跳过，不占用 450ms 节流配额、不触发异常重试；
+  11. 同 bvid 补齐真实 `cid` 时，仅在**已登录**（具备查 CC 资格）且当前歌词非 B 站 CC/AI CC 来源且开启自动匹配时重查一次 CC，避免未登录或已在播 CC 的歌重复请求；
+  12. 歌词已 `ready` 后用户才开启桌面悬浮歌词开关：监听 `desktopBehaviorPrefsProvider` 的 `lyricsEnabled` 由 false→true 切换，微任务立即把当前歌词行推送给桌面歌词窗口，无需等切歌。
+
+### 自检真实输出（本机 Windows，PowerShell，已先 `. E:\DevTools\env-biting.ps1`）
+- 新增跨平台回归测试 **13 项**（全部不依赖 Linux/Windows 原生 DLL 加载，可在 CI `ubuntu-latest` 与本地 Windows 运行）：SMTC 2、9D 回环与 HTML 3、`status` 缺失 1、云端历史并发/登出 2、收藏夹跨页去重 1、热键描述刷新 1、网易云队列跳过 1、歌词控制器 cid/CC 与桌面歌词后开启 2；测试总数由 237 增至 **250**。
+- 登出并发回归测试额外连续运行 **5 次**，5/5 `All tests passed!`。
+- `dart format lib test` → `Formatted 128 files (0 changed) in 0.71 seconds.`
+- `flutter analyze lib test tool` → `No issues found! (ran in 2.8s)`（`ANALYZE_EXIT=0`）
+- `flutter test` → `00:17 +250: All tests passed!`（`TEST_EXIT=0`，250/250 全绿）
+- **孤儿进程检查**：测试结束后 PowerShell 检查 `biting` / `flutter_tester` / `adb` / `dartaotruntime` 进程均为 **0 残留**；回环端口占用测试断言监听端口已关闭。
+- **本轮尚未执行（诚实记录，不写成已通过）**：未重编 Windows Release 安装包做本轮修复的实机点击回归；未执行真实账号密码+极验滑块/点选提交、`status=2` 风控真实链路、真实手机号短信发送与登录；未在登录态实机拉取私密云端收藏/历史与 B 站 CC 字幕；二期 Android 正式签名包（证书 `bc17aba4...`）未装机验收。以上均待用户拍板后亲手验收。Git 状态：所有修复与本文档改动保留在工作区，**未 git commit、未 push、未打 tag**。
+
 ## 变更日志
+- 2026-12-30：**二期 9A~9D 代码审计缺陷修复完成（工作区待 commit）**：按审查报告修复 SMTC 停止后重开与热键文案刷新、极验回环 bind 窗口期取消/并发关端口与 `/cb` finally 回传、极验脚本非阻塞加载超时重试、`status` 缺失防旧 Cookie 误判、云端历史代数防迟到覆盖与登出写回、收藏夹分页序号与跨页去重、歌词队列跳过期任务、登录态补齐 cid 重查 CC、桌面歌词后开启立即同步当前词；新增 13 项跨平台回归测试，`analyze` 0 issue、`flutter test` 250/250 全绿、登出测试 5 连跑稳定、孤儿进程 0 残留。未实机项如实标注，未本地 commit、未 push、未打 tag。
 - 2026-12-30：**阶段 9D（账号密码与短信验证码登录）开发完成并本地提交**：新增 `webview_flutter: 4.14.1`（仅 Android）与 `encrypt: 5.0.3`；登录页升级「扫码（默认）/密码/短信」懒挂载三方式，RSA PKCS1#1.5 加密与每次现取公钥/captcha，成功三重门（`code=0 && status=0 && SESSDATA`）、`status=2` 白名单手动验证绝不自动跳 URL，短信 `captcha_key` 与 60s 倒计时及 `cid=country.id` 契约；极验只走官方 `gt.0.4.9.js` + `https: true`，Android 内嵌 WebView、Windows `127.0.0.1` 一次性回环（随机 `sid` 防伪造、90s 超时与取消即关端口不杀浏览器）。CDP 定位并修复「B 站 `gt` 下发 `fullpage.js` 无感组件，缺 `appendTo` 导致 `verify()` 空转不弹窗」真缺陷，改为 `product: 'bind'` + `appendTo` 并补 `onClose` 恢复与回归断言；顺手加宽短信区号下拉修复 `+86 中国...` 省略号。`analyze` 0 issue、`test` 237/237 全绿、只读线上冒烟 `WEB_LOGIN_SMOKE_ALL_PASSED`、Windows Release 构建与 `WIN_ZIP_CHECK_OK` 通过；本机实机验证区号完整、回环页自动弹出官方验证浮层、点浮层 `×` 恢复重试按钮、点「暂不验证」回传取消与端口清零（`0` 残留）。真实密码提交/手动图形验证/真实短信登录、status=2 真实风控、Android 真机装机如实留待用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9C（歌词展示 LRC 与 Windows 桌面悬浮歌词）开发完成、Windows Release 实机验收通过并本地提交**：零新增 pub 依赖。登录态优先经 `BiliClient` 拉 `x/player/wbi/v2` 字幕（人工中文/人工/AI 中文/AI 优先级、白名单子域与有效行护栏）+ 网易云公开 LRC 兜底（独立 dio 零 Cookie、≥450ms 串行节流、6s 超时、`songCount=0` 真空不重试、异常退避 350ms 带 `Connection: close` 重试 1 次收敛在仓库层）；当前分集真实时长 30s 容差防错配、超容差列候选不盲配、手动重搜预填与本地 200 条记忆、点击歌词 seek、拖拽或鼠标滚轮暂停跟随与「回到当前行」；Windows 自研 `biting_lyrics.dll`（Win32 GDI+ 置顶分层胶囊，隐藏代理 owner `proxyOwner` 隔离主窗最小化/托盘隐藏且不被 `.NET MainWindowHandle` 误判、Proxy Owner 随退出销毁、`WM_SYSCOMMAND` 防缩成小条、工作区完整夹取、`WS_EX_TRANSPARENT` 真实穿透与三入口解锁、原生关闭回写开关 UI）；托盘与设置页开关同步持久化，CMake/CI/zip 门禁/包内说明/`README`/`API.md` 第 10 节/`PRD.md` 同步。实机抓出并先红后绿闭环修复 7 个真实缺陷；`dart format` 0 changed、`flutter analyze lib test tool` 0 issue、`flutter test` 213/213 全绿、`dart run tool/smoke_lyrics.dart` 6/6 PASS（`LYRICS_SMOKE_ALL_PASSED`）；最终本地验收 zip `dist/BiTing-0.1.0-m9c-lyrics-windows-x64.zip` 经 `verify-win-zip` 通过（MD5 `4235a6f1e5cbd8c396ed78aed4c8525b`）且内置 README 与最新说明逐字节一致。登录态 B 站 CC 线上实机、托盘歌词菜单物理点击与二期 Android APK 装机如实留待用户亲手确认。**仅本地 commit，未 push、未打 tag**。
 - 2026-12-29：**阶段 9B（Windows 系统媒体面板 SMTC）开发完成、系统级实机验收通过并本地提交**：自研 `biting_smtc.dll`（C++/WinRT STA 工作线程 + 队列 + 事件泵，`ISystemMediaTransportControlsInterop` 绑定 HWND）+ 纯 `dart:ffi` 桥（零新增 pub 依赖）；`SmtcController` 节流推送、封面经 `SmtcCoverCache` 预下载本地流上屏、真实分集时长修正与元数据/时间线解耦（实机修复进度清零与整稿时长污染 2 个真问题）；仅 `initResult(0)` 后接管物理媒体键并与 App 热键互斥防双跳（保留 `Ctrl+Alt` 备用键），设置页新增 SMTC 开关（默认开、持久化）；CMake/CI/zip 校验/README/`API.md` 同步。`analyze` 0 issue、`test` 176/176 全绿、Windows release 构建与 zip 门禁通过，外部 WinRT 探针实测封面流可读、SMTC play/pause/next/previous/seek 与物理媒体键单次控制、设置页开关关闭会话与热键回退恢复、点 X 进托盘续播及退出后进程/SMTC 会话清零全部通过。托盘右键「退出 BiTing」菜单物理点击留用户亲手确认。**仅本地 commit，未 push、未打 tag**。

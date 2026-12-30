@@ -165,9 +165,16 @@ class DesktopBehaviorPrefsController extends Notifier<DesktopShellPrefs> {
   }
 }
 
-/// 已生效的全局热键可读描述列表（仅桌面壳运行时非空）。
+/// 已生效的全局热键可读描述列表（仅桌面壳运行时非空，随 SMTC 接管/释放热键自动刷新）。
 final desktopHotkeysDescriptionProvider = Provider<List<String>>((ref) {
   final service = ref.watch(desktopShellServiceProvider);
   ref.watch(desktopShellKeepAliveProvider);
-  return service?.registeredHotkeys ?? const <String>[];
+  if (service == null) return const <String>[];
+  final sub = service.hotkeysRevisionStream.listen((_) {
+    if (ref.mounted) ref.invalidateSelf();
+  });
+  ref.onDispose(() {
+    unawaited(sub.cancel());
+  });
+  return service.registeredHotkeys;
 });

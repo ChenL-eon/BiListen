@@ -553,6 +553,7 @@ class _CloudFolderDetailPageState extends ConsumerState<CloudFolderDetailPage> {
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
+  int _requestSeq = 0;
 
   @override
   void initState() {
@@ -561,9 +562,11 @@ class _CloudFolderDetailPageState extends ConsumerState<CloudFolderDetailPage> {
   }
 
   Future<void> _loadFirstPage() async {
+    final seq = ++_requestSeq;
     if (mounted) {
       setState(() {
         _loading = true;
+        _loadingMore = false;
         _error = null;
       });
     }
@@ -571,19 +574,22 @@ class _CloudFolderDetailPageState extends ConsumerState<CloudFolderDetailPage> {
       final result = await ref
           .read(cloudLibraryRepositoryProvider)
           .fetchFolderItems(widget.folder.id, page: 1);
-      if (!mounted) return;
+      if (!mounted || seq != _requestSeq) return;
+      final seen = <int>{};
       setState(() {
         _items
           ..clear()
-          ..addAll(result.items);
+          ..addAll(result.items.where((e) => seen.add(e.id)));
         _page = result.page;
         _hasMore = result.hasMore;
         _loading = false;
+        _loadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _requestSeq) return;
       setState(() {
         _loading = false;
+        _loadingMore = false;
         _error = _friendlyError(e);
       });
     }
@@ -591,21 +597,24 @@ class _CloudFolderDetailPageState extends ConsumerState<CloudFolderDetailPage> {
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasMore || _loading) return;
+    final seq = _requestSeq;
     setState(() => _loadingMore = true);
     try {
       final nextPage = _page + 1;
       final result = await ref
           .read(cloudLibraryRepositoryProvider)
           .fetchFolderItems(widget.folder.id, page: nextPage);
-      if (!mounted) return;
+      if (!mounted || seq != _requestSeq) return;
+      final existingIds = <int>{for (final e in _items) e.id};
       setState(() {
-        _items.addAll(result.items);
+        // 收藏夹跨页在云端增删收藏时可能返回重复稿件：按 id 去重，避免相同 ValueKey 渲染报错。
+        _items.addAll(result.items.where((e) => existingIds.add(e.id)));
         _page = result.page;
         _hasMore = result.hasMore;
         _loadingMore = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _requestSeq) return;
       setState(() => _loadingMore = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

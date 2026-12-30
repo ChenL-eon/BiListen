@@ -578,4 +578,51 @@ void main() {
       expect(fallback.first.id, '1');
     });
   });
+
+  group('登录状态字段缺失防御（9D 回归）', () {
+    test(
+      'code=0 但 data.status 缺失：即便 CookieJar 预置旧 SESSDATA 也绝不判成功（密码与短信同理）',
+      () async {
+        final adapter = FakeHttpClientAdapter((options) async {
+          if (options.uri.path.endsWith('/web/key')) {
+            return jsonResponse({
+              'code': 0,
+              'data': {'hash': '0123456789abcdef', 'key': kTestPublicPem},
+            });
+          }
+          return jsonResponse({
+            'code': 0,
+            'data': {'is_new': false, 'url': 'https://passport.bilibili.com/'},
+          });
+        });
+        final client = buildFakeClient(adapter);
+        await client.cookieJar.putManual('SESSDATA', 'OLD_RESIDUAL_SESS');
+        final repo = WebLoginRepository(client);
+
+        await expectLater(
+          () => repo.loginWithPassword(
+            username: 'user_a',
+            password: 'pwd_b',
+            challenge: kChallenge,
+            ticket: kTicket,
+          ),
+          throwsA(isA<BiliApiException>()),
+        );
+        await expectLater(
+          () => repo.loginWithSms(
+            country: SmsCountry.chinaMainland,
+            phone: '13800138000',
+            code: '246810',
+            captchaKey: 'captcha_key_x',
+          ),
+          throwsA(isA<BiliApiException>()),
+        );
+        expect(
+          client.cookieJar.hasSessdata,
+          isTrue,
+          reason: '仅验证登录结果判定不读取残留旧 Cookie，CookieJar 本身不被篡改',
+        );
+      },
+    );
+  });
 }

@@ -6,6 +6,8 @@ import 'package:biting/src/data/bili/bili_client.dart';
 import 'package:biting/src/data/bili/bili_providers.dart';
 import 'package:biting/src/data/bili/cookie/cookie_store.dart';
 import 'package:biting/src/data/bili/models/bili_models.dart';
+import 'package:biting/src/data/bili/models/cloud_library_models.dart'
+    show CloudFavoriteFolder;
 import 'package:biting/src/data/library/in_memory_library_service.dart';
 import 'package:biting/src/features/library/cloud_library_page.dart';
 import 'package:biting/src/features/library/library_page.dart';
@@ -229,6 +231,123 @@ void main() {
     // 退出二级页清理
     Navigator.of(tester.element(find.byType(CloudFolderDetailPage))).pop();
     await settle(tester, 300);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('收藏夹二级页跨页重复稿件按 id 去重合并，不产生重复 ValueKey 或多余条目', (tester) async {
+    final adapter = FakeHttpClientAdapter((options) async {
+      final path = options.uri.path;
+      if (path.contains('resource/list')) {
+        final pn = int.tryParse(options.uri.queryParameters['pn'] ?? '1') ?? 1;
+        final List<int> ids = pn == 1
+            ? [for (var i = 5001; i <= 5015; i++) i]
+            : [5015, 5016, 5017]; // 5015 跨页重复
+        return jsonResponse({
+          'code': 0,
+          'data': {
+            'medias': [
+              for (final id in ids)
+                {
+                  'id': id,
+                  'type': 2,
+                  'title': '云端曲目$id',
+                  'cover': '',
+                  'intro': '',
+                  'duration': 200,
+                  'bvid': 'BVtest$id',
+                  'upper': {'mid': 1, 'name': 'UP主', 'face': ''},
+                  'attr': 0,
+                },
+            ],
+            'has_more': pn == 1,
+          },
+        });
+      }
+      return jsonResponse({'code': 0, 'data': {}});
+    });
+    final fakePlayer = FakePlaybackService();
+    final fakeLib = InMemoryLibraryService();
+    addTearDown(fakePlayer.dispose);
+    addTearDown(fakeLib.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          cookieStoreProvider.overrideWithValue(InMemoryCookieStore()),
+          biliClientProvider.overrideWith((ref) {
+            final client = BiliClient(cookieJar: ref.watch(cookieJarProvider));
+            client.dio.httpClientAdapter = adapter;
+            return client;
+          }),
+          authStateProvider.overrideWith(
+            () => _FixedAuthController(
+              const AuthState(
+                isInitializing: false,
+                profile: UserProfile(
+                  mid: 3461570000001,
+                  uname: '测试用户',
+                  faceUrl: '',
+                ),
+              ),
+            ),
+          ),
+          playbackServiceProvider.overrideWithValue(fakePlayer),
+          audioHandlerInitProvider.overrideWith((ref) async {}),
+          libraryServiceProvider.overrideWithValue(fakeLib),
+        ],
+        child: const MaterialApp(
+          home: CloudFolderDetailPage(
+            folder: CloudFavoriteFolder(
+              id: 2012345678,
+              fid: 123456789,
+              mid: 3461570000001,
+              title: '纯音乐循环',
+              mediaCount: 17,
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester, 500);
+    expect(find.byType(CloudFolderDetailPage), findsOneWidget);
+
+    // 下滑触底加载第 2 页
+    for (var attempt = 0; attempt < 4; attempt++) {
+      await tester.fling(
+        find.byType(ListView).last,
+        const Offset(0, -2500),
+        8000,
+      );
+      await settle(tester, 400);
+      final page2Count = adapter.countWhere(
+        (r) =>
+            r.uri.path.contains('resource/list') &&
+            r.uri.queryParameters['pn'] == '2',
+      );
+      if (page2Count >= 1) {
+        await settle(tester, 300);
+        break;
+      }
+    }
+
+    final page2Count = adapter.countWhere(
+      (r) =>
+          r.uri.path.contains('resource/list') &&
+          r.uri.queryParameters['pn'] == '2',
+    );
+    expect(page2Count, greaterThanOrEqualTo(1), reason: '应已触发第 2 页加载');
+    expect(tester.takeException(), isNull, reason: '跨页重复条目不得引发重复 Key 渲染异常');
+
+    final listViews = tester
+        .widgetList<ListView>(find.byType(ListView))
+        .toList();
+    // ListView.separated 的 SliverChildBuilderDelegate.childCount = 2 * itemCount - 1，
+    // 去重后 _items 为 5001..5017 共 17 个唯一条目 → itemCount = 18 → childCount = 35（若未去重 18 条则为 37）。
+    final delegate =
+        listViews.last.childrenDelegate as SliverChildBuilderDelegate;
+    expect(delegate.childCount, 35);
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });

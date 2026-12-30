@@ -58,8 +58,13 @@ class DesktopShellService {
 
   final StreamController<DesktopShellPrefs> _prefsController =
       StreamController<DesktopShellPrefs>.broadcast(sync: true);
+  final StreamController<void> _hotkeysRevisionController =
+      StreamController<void>.broadcast(sync: true);
 
   Stream<DesktopShellPrefs> get prefsStream => _prefsController.stream;
+
+  /// 全局热键按策略重注册（例如 SMTC 就绪接管物理媒体键、关闭后恢复）时发出通知。
+  Stream<void> get hotkeysRevisionStream => _hotkeysRevisionController.stream;
   DesktopShellPrefs get prefs => _prefs;
 
   DesktopShellPrefs _prefs = const DesktopShellPrefs();
@@ -426,6 +431,9 @@ class DesktopShellService {
     } on Object {
       _registeredHotkeys = const <String>[];
     }
+    if (!_hotkeysRevisionController.isClosed) {
+      _hotkeysRevisionController.add(null);
+    }
   }
 
   /// SMTC 就绪状态变化回调：就绪时热键仅保留 Ctrl+Alt 备用组合；关闭/失败时恢复物理媒体键。
@@ -549,6 +557,9 @@ class DesktopShellService {
 
     if (!_prefsController.isClosed) {
       await _prefsController.close();
+    }
+    if (!_hotkeysRevisionController.isClosed) {
+      await _hotkeysRevisionController.close();
     }
   }
 }

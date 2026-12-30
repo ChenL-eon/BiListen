@@ -316,8 +316,13 @@ class WebLoginRepository {
     final data = _asMap(envelope['data']);
     final status = (data['status'] as num?)?.toInt();
 
+    // 必须显式返回 status == 0：若响应缺少 status 字段（异常响应），即便本地残留旧 SESSDATA 也绝不误判成功。
+    if (status == null) {
+      throw const BiliApiException(-65504, '登录响应缺少状态字段，请重试或改用扫码登录');
+    }
+
     // `data.status != 0` 优先级最高：即便本地残留旧 SESSDATA 或响应下发临时 Cookie，也绝不判成功。
-    if (status != null && status != 0) {
+    if (status != 0) {
       final rawMsg = (data['message'] as String?)?.trim() ?? '';
       return WebLoginOutcome.risk(
         message: rawMsg.isNotEmpty ? rawMsg : '本次登录环境存在风险，建议改用短信验证码或扫码登录',

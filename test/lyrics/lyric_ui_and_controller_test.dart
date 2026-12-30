@@ -1,11 +1,19 @@
 import 'dart:async';
 
 import 'package:biting/src/data/bili/bili_client.dart';
+import 'package:biting/src/data/bili/bili_providers.dart'
+    show biliClientProvider;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:biting/src/data/bili/cookie/cookie_store.dart';
 import 'package:biting/src/data/lyrics/lyric_models.dart';
 import 'package:biting/src/data/lyrics/lyrics_repository.dart';
 import 'package:biting/src/features/player/lyric_panel.dart';
+import 'package:biting/src/desktop/desktop_gateways.dart';
+import 'package:biting/src/desktop/desktop_shell_providers.dart';
+import 'package:biting/src/desktop/desktop_shell_service.dart';
+import 'package:biting/src/desktop/desktop_shell_storage.dart'
+    show DesktopShellPrefs;
+import 'package:biting/src/desktop/lyrics/desktop_lyrics_controller.dart';
 import 'package:biting/src/features/player/lyrics_providers.dart';
 import 'package:biting/src/features/player/player_page.dart';
 import 'package:biting/src/player/playback_providers.dart';
@@ -15,6 +23,42 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../player/player_ui_test.dart' show FakePlaybackService;
+
+class _SpyDesktopLyrics implements DesktopLyricsController {
+  final List<List<LyricLine>> pushed = <List<LyricLine>>[];
+
+  @override
+  void setLyricLines(List<LyricLine> lines, {String statusText = ''}) {
+    pushed.add(List<LyricLine>.from(lines));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoopWindowGateway implements DesktopWindowGateway {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoopTrayGateway implements DesktopTrayGateway {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoopHotkeyGateway implements DesktopHotkeyGateway {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _TestDesktopPrefsController extends DesktopBehaviorPrefsController {
+  @override
+  DesktopShellPrefs build() => const DesktopShellPrefs();
+
+  void setLyricsFlag(bool value) {
+    state = state.copyWith(lyricsEnabled: value);
+  }
+}
 
 const _trackA = TrackRef(
   bvid: 'BVtrackA',
@@ -69,6 +113,7 @@ class _FakeLyricsRepository extends LyricsRepository {
     required int durationMs,
     bool forceRefresh = false,
     bool ignoreSessionCache = false,
+    bool Function()? shouldSkip,
   }) async {
     resolveCalls++;
     resolvedBvids.add(bvid);
@@ -87,6 +132,7 @@ class _FakeLyricsRepository extends LyricsRepository {
     String keyword, {
     int limit = 8,
     bool throwOnError = false,
+    bool Function()? shouldSkip,
   }) async {
     searchCalls++;
     searchThrowOnErrorArgs.add(throwOnError);
@@ -717,6 +763,137 @@ void main() {
       await tester.tap(find.byKey(const Key('player_tab_vinyl')));
       await tester.pump();
       expect(find.byType(LyricPanel), findsNothing);
+    });
+  });
+
+  group('9C 歌词控制器回归修复专项', () {
+    test(
+      '同 bvid 的 cid 从 null 补齐为真实 cid 后，立即携带真实 cid 重查以命中 B 站 CC 字幕',
+      () async {
+        final fakePlayer = FakePlaybackService();
+        final fakeRepo = _FakeLyricsRepository();
+        final loggedInClient = BiliClient(cookieStore: InMemoryCookieStore());
+        await loggedInClient.cookieJar.putManual(
+          'SESSDATA',
+          'login_for_cc_test',
+        );
+        fakeRepo.handlers['BVcidfill'] = () async {
+          final cidNow = fakeRepo.resolvedCids.last;
+          if (cidNow != null && cidNow > 0) {
+            return LyricResolveResult.bundle(
+              _bundle('BVcidfill:$cidNow', 'B站CC字幕歌词'),
+            );
+          }
+          return LyricResolveResult.bundle(_bundle('BVcidfill:0', '网易云兜底歌词'));
+        };
+
+        final container = ProviderContainer(
+          overrides: [
+            playbackServiceProvider.overrideWithValue(fakePlayer),
+            lyricsRepositoryProvider.overrideWithValue(fakeRepo),
+            biliClientProvider.overrideWithValue(loggedInClient),
+            lyricsAutoResolveProvider.overrideWithValue(true),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(fakePlayer.dispose);
+        container.read(lyricsControllerProvider);
+
+        await fakePlayer.playTrack(
+          const TrackRef(
+            bvid: 'BVcidfill',
+            cid: null,
+            title: '某歌曲',
+            durationSec: 200,
+          ),
+        );
+        for (var i = 0; i < 5; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+
+        expect(
+          container.read(lyricsControllerProvider).lines.first.text,
+          contains('网易云兜底歌词'),
+        );
+        expect(fakeRepo.resolvedCids.last, isNull);
+
+        // 同 bvid 补齐真实 cid=667
+        await fakePlayer.playTrack(
+          const TrackRef(
+            bvid: 'BVcidfill',
+            cid: 667,
+            title: '某歌曲',
+            durationSec: 200,
+          ),
+        );
+        for (var i = 0; i < 8; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+
+        final s = container.read(lyricsControllerProvider);
+        expect(fakeRepo.resolvedCids.last, 667, reason: '补齐真实 cid 后必须重查一次解析');
+        expect(s.trackKey, 'BVcidfill:667');
+        expect(s.status, LyricsLoadStatus.ready);
+        expect(s.lines.first.text, contains('B站CC字幕歌词'));
+      },
+    );
+
+    test('歌词已 ready 后开启桌面悬浮歌词开关：立即把当前歌词行推送给桌面歌词，无需等切歌', () async {
+      final fakePlayer = FakePlaybackService();
+      final fakeRepo = _FakeLyricsRepository();
+      fakeRepo.handlers['BVdesk'] = () async =>
+          LyricResolveResult.bundle(_bundle('BVdesk:1', '桌面当前已加载歌词'));
+
+      final spyDesktop = _SpyDesktopLyrics();
+      final shellService = DesktopShellService(
+        windowGateway: _NoopWindowGateway(),
+        trayGateway: _NoopTrayGateway(),
+        hotkeyGateway: _NoopHotkeyGateway(),
+        playback: fakePlayer,
+        lyricsController: spyDesktop,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          playbackServiceProvider.overrideWithValue(fakePlayer),
+          lyricsRepositoryProvider.overrideWithValue(fakeRepo),
+          lyricsAutoResolveProvider.overrideWithValue(true),
+          desktopShellServiceProvider.overrideWithValue(shellService),
+          desktopBehaviorPrefsProvider.overrideWith(
+            () => _TestDesktopPrefsController(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      addTearDown(fakePlayer.dispose);
+      container.read(lyricsControllerProvider);
+      // 触发 desktopBehaviorPrefsProvider 初始构建（模拟开关初始为 false）
+      container.read(desktopBehaviorPrefsProvider);
+
+      await fakePlayer.playTrack(
+        const TrackRef(bvid: 'BVdesk', cid: 1, title: '桌面歌', durationSec: 200),
+      );
+      for (var i = 0; i < 8; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(
+        container.read(lyricsControllerProvider).status,
+        LyricsLoadStatus.ready,
+      );
+      spyDesktop.pushed.clear();
+
+      // 歌词已 ready 后，用户打开桌面悬浮歌词开关
+      final prefsCtl = container.read(
+        desktopBehaviorPrefsProvider.notifier,
+      ) as _TestDesktopPrefsController;
+      prefsCtl.setLyricsFlag(true);
+      for (var i = 0; i < 8; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      expect(spyDesktop.pushed, isNotEmpty, reason: '开启桌面歌词开关后应立即推送当前歌词');
+      expect(spyDesktop.pushed.last.first.text, contains('桌面当前已加载歌词'));
+      await shellService.dispose();
     });
   });
 }

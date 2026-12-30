@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -587,6 +588,90 @@ void main() {
         durationMs: 120000,
       );
       expect(res.type, isNot(LyricResolveType.bundle));
+    });
+  });
+
+  group('9C 网易云串行节流队列过期任务跳过回归', () {
+    test('旧曲排队任务在 shouldSkip 为 true 时立即跳过：不发 HTTP、不占重试退避，新歌任务正常执行', () async {
+      final gateFirst = Completer<void>();
+      final searchedKeywords = <String>[];
+
+      final neteaseAdapter = FakeHttpClientAdapter((options) async {
+        if (options.uri.path.endsWith('/api/cloudsearch/pc')) {
+          final rawData = options.data;
+          Map<String, dynamic> map;
+          if (rawData is String) {
+            map = Map<String, dynamic>.from(jsonDecode(rawData) as Map);
+          } else if (rawData is Map) {
+            map = Map<String, dynamic>.from(rawData);
+          } else {
+            map = <String, dynamic>{};
+          }
+          final kw = '${map['s'] ?? ''}';
+          searchedKeywords.add(kw);
+          if (kw == 'first_slow') {
+            await gateFirst.future;
+          }
+          return jsonResponse({
+            'code': 200,
+            'result': {
+              'songCount': 1,
+              'songs': [
+                {
+                  'id': 101,
+                  'name': kw,
+                  'ar': [
+                    {'name': '歌手'},
+                  ],
+                  'dt': 200000,
+                },
+              ],
+            },
+          });
+        }
+        return jsonResponse({'code': 404});
+      });
+
+      final repo = LyricsRepository(
+        biliClient: buildFakeClient(
+          FakeHttpClientAdapter((options) async => jsonResponse({'code': 0})),
+        ),
+        neteaseDio: plainDioWith(neteaseAdapter),
+        searchRetryDelay: Duration.zero,
+        minNeteaseInterval: const Duration(milliseconds: 20),
+      );
+
+      var skipOld = false;
+      final f1 = repo.searchCandidates('first_slow');
+      // 等第一个慢请求真正进入适配器，占住串行队列头部
+      for (var i = 0; i < 50 && searchedKeywords.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(searchedKeywords, ['first_slow']);
+
+      final fStale1 = repo.searchCandidates(
+        'stale_one',
+        shouldSkip: () => skipOld,
+      );
+      final fStale2 = repo.searchCandidates(
+        'stale_two',
+        shouldSkip: () => skipOld,
+      );
+      final fFresh = repo.searchCandidates('fresh_new');
+
+      skipOld = true;
+      gateFirst.complete();
+
+      final results = await Future.wait([f1, fStale1, fStale2, fFresh])
+          .timeout(const Duration(seconds: 5));
+
+      expect(results[1], isEmpty);
+      expect(results[2], isEmpty);
+      expect(results[3], hasLength(1));
+      expect(searchedKeywords, [
+        'first_slow',
+        'fresh_new',
+      ], reason: '排队的过期旧曲任务必须在发出网络请求前直接跳过，绝不能排在队列里逐个执行');
     });
   });
 }

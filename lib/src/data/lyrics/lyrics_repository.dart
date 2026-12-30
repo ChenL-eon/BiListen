@@ -32,6 +32,11 @@ class LyricsSearchException implements Exception {
   String toString() => 'LyricsSearchException: $message';
 }
 
+/// 内部信号：网易云节流队列中的任务在真正发出请求前已被切歌/销毁作废，直接跳过重试与退避。
+class _LyricsQueueSkipException implements Exception {
+  const _LyricsQueueSkipException();
+}
+
 class LyricsRepository {
   LyricsRepository({
     required BiliClient biliClient,
@@ -123,14 +128,27 @@ class LyricsRepository {
   final Map<String, LyricResolveResult> _sessionCache =
       <String, LyricResolveResult>{};
 
-  /// 把给定 `[future]` 包进网易云串行节流队列（测试注入 fake Dio 时设 `minNeteaseInterval: Duration.zero` 即零等待）。
-  Future<T> _scheduleNetease<T>(Future<T> Function() task) {
+  /// 把给定 `[task]` 包进网易云串行节流队列（测试注入 fake Dio 时设 `minNeteaseInterval: Duration.zero` 即零等待）。
+  /// [shouldSkip] 在排队执行前与节流 sleep 后各检查一次：一旦切歌作废，直接抛 [_LyricsQueueSkipException]
+  /// 跳过真实网络请求，且**不更新 `_lastNeteaseAt`**（不占节流配额、不拖慢排在新歌后面的用户手动重搜）。
+  Future<T> _scheduleNetease<T>(
+    Future<T> Function() task, {
+    bool Function()? shouldSkip,
+  }) {
     final completer = Completer<T>();
     _neteaseChain = _neteaseChain.then((_) async {
+      if (shouldSkip?.call() ?? false) {
+        completer.completeError(const _LyricsQueueSkipException());
+        return;
+      }
       final now = DateTime.now();
       final elapsed = now.difference(_lastNeteaseAt);
       if (elapsed < _minNeteaseInterval) {
         await Future<void>.delayed(_minNeteaseInterval - elapsed);
+      }
+      if (shouldSkip?.call() ?? false) {
+        completer.completeError(const _LyricsQueueSkipException());
+        return;
       }
       _lastNeteaseAt = DateTime.now();
       try {
@@ -229,7 +247,10 @@ class LyricsRepository {
     required int durationMs,
     bool forceRefresh = false,
     bool ignoreSessionCache = false,
+    bool Function()? shouldSkip,
   }) async {
+    bool skipped() => shouldSkip?.call() ?? false;
+    if (skipped()) return LyricResolveResult.empty('');
     final key = trackKeyOf(bvid, cid);
     if (!forceRefresh &&
         !ignoreSessionCache &&
@@ -250,7 +271,12 @@ class LyricsRepository {
             trackKey: key,
             songId: songId,
             sourceLabel: label.isEmpty ? '网易云歌词' : label,
+            shouldSkip: shouldSkip,
           );
+          if (skipped()) {
+            // 切歌作废：绝不继续走到下面误删用户的手动记忆。
+            return LyricResolveResult.empty('');
+          }
           if (rememberedBundle != null) {
             final res = LyricResolveResult.bundle(rememberedBundle);
             _sessionCache[key] = res;
@@ -262,9 +288,11 @@ class LyricsRepository {
       }
     }
 
+    if (skipped()) return LyricResolveResult.empty('');
     // 2) B 站 CC 字幕优先：仅登录态（有 SESSDATA）才查——2026-12-29 实测游客 `subtitles` 恒空。
     if (_isLoggedIn() && cid != null && cid > 0) {
       final ccBundle = await _tryBiliCc(bvid: bvid, cid: cid, trackKey: key);
+      if (skipped()) return LyricResolveResult.empty('');
       if (ccBundle != null) {
         final res = LyricResolveResult.bundle(ccBundle);
         _sessionCache[key] = res;
@@ -272,13 +300,14 @@ class LyricsRepository {
       }
     }
 
+    if (skipped()) return LyricResolveResult.empty('');
     // 3) 网易云公开 LRC 文本兜底。
     final kw1 = cleanKeywordFromTitle(title, partTitle: partTitle);
-    var candidates = await searchCandidates(kw1);
-    if (candidates.isEmpty) {
+    var candidates = await searchCandidates(kw1, shouldSkip: shouldSkip);
+    if (candidates.isEmpty && !skipped()) {
       final shortKw = fallbackShortKeyword(kw1);
       if (shortKw.isNotEmpty && shortKw != kw1) {
-        candidates = await searchCandidates(shortKw);
+        candidates = await searchCandidates(shortKw, shouldSkip: shouldSkip);
       }
     }
     if (candidates.isEmpty) {
@@ -318,11 +347,14 @@ class LyricsRepository {
           break;
         }
         tried++;
+        if (skipped()) return LyricResolveResult.empty('');
         final b = await _fetchNeteaseBundleById(
           trackKey: key,
           songId: c.id,
           sourceLabel: '${c.name} · ${c.artist}',
+          shouldSkip: shouldSkip,
         );
+        if (skipped()) return LyricResolveResult.empty('');
         if (b != null) {
           _sessionCache[key] = LyricResolveResult.bundle(b);
           return LyricResolveResult.bundle(b);
@@ -340,11 +372,14 @@ class LyricsRepository {
 
     // 当前分集时长未知：依次尝试前 3 个候选。
     for (final c in ranked.take(3)) {
+      if (skipped()) return LyricResolveResult.empty('');
       final b = await _fetchNeteaseBundleById(
         trackKey: key,
         songId: c.id,
         sourceLabel: '${c.name} · ${c.artist}',
+        shouldSkip: shouldSkip,
       );
+      if (skipped()) return LyricResolveResult.empty('');
       if (b != null) {
         _sessionCache[key] = LyricResolveResult.bundle(b);
         return LyricResolveResult.bundle(b);
@@ -362,6 +397,7 @@ class LyricsRepository {
     String keyword, {
     int limit = 8,
     bool throwOnError = false,
+    bool Function()? shouldSkip,
   }) async {
     final kw = keyword.trim();
     if (kw.isEmpty) return const <LyricCandidate>[];
@@ -371,10 +407,15 @@ class LyricsRepository {
     // 且重试退避放在串行节流链外，不阻塞其它排队请求。真空结果（songCount=0 无 songs）在
     // _searchOnce 内正常返回空列表，不抛异常、绝不重试。
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (shouldSkip?.call() ?? false) return const <LyricCandidate>[];
       try {
         return await _scheduleNetease(
           () => _searchOnce(kw, limit, forceNewConnection: attempt > 0),
+          shouldSkip: shouldSkip,
         );
+      } on _LyricsQueueSkipException {
+        // 排队期间已切歌作废：立即退出，不重试也不 sleep 退避，避免拖累新任务的队列。
+        return const <LyricCandidate>[];
       } on Object catch (e) {
         lastError = e;
         if (attempt == 0 && searchRetryDelay > Duration.zero) {
@@ -578,6 +619,7 @@ class LyricsRepository {
     required String trackKey,
     required int songId,
     required String sourceLabel,
+    bool Function()? shouldSkip,
   }) async {
     if (songId <= 0) return null;
     try {
@@ -592,7 +634,7 @@ class LyricsRepository {
           },
         );
         return resp.statusCode == 200 ? resp.data : null;
-      });
+      }, shouldSkip: shouldSkip);
       if (body == null || body.isEmpty) return null;
       final decoded = jsonDecode(body) as Map<String, dynamic>;
       if ((decoded['code'] as num?)?.toInt() != 200) {
